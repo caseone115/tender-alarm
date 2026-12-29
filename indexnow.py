@@ -7,7 +7,7 @@ docs/ and posts the URLs. Bing is the main consumer; Google ignores IndexNow.
 import json, sys, urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 KEY = "8f3c1d7a4b2e4f90a6c5d3e1b7f29a41"
 BASE = "https://caseone115.github.io/tender-alarm"
 
