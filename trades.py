@@ -41,8 +41,9 @@ TRADES = [
             "holders and small local offices alike. Contracts are often modest in value and renewed quietly, which "
             "is exactly why the award record is worth reading: the renewal date is the opportunity."),
  dict(slug="it-services", name="IT services", label="IT companies",
-      match=r"computer|software|information technology|data processing|programming|\bict\b",
-      exclude=r"telecommunications",
+      match=r"computer|software|information technology|data processing|programming|\bict\b|"
+            r"^data services$|system and system component administration",
+      exclude=r"telecommunications services|telephone|mobile communications",
       intro="Information technology is the Commonwealth's biggest category of spend: hardware, software, SaaS, "
             "support, programmers and consulting. It is also the most crowded. Read the buyers and incumbents "
             "below to find the niche where you are not competing with a multinational on price."),
@@ -200,6 +201,14 @@ TRADES = [
       intro="Bulk mail, transcribing, document storage and library services are bought by agencies with records to "
             "move, keep or hand over. Mail houses and records-storage firms hold these contracts for years, and "
             "the award record shows which agency holds which."),
+ dict(slug="research-evaluation", name="research and evaluation", label="Researchers & evaluators",
+      match=r"research programs|research and experimentation|\bstatistics?\b|market research|"
+            r"economic or financial evaluation",
+      exclude=r"military|defence|defense",
+      intro="Program evaluations, statistical collections, surveys, market research and research programs are "
+            "bought by policy agencies, health and education portfolios and regulators. Awards go to "
+            "universities, research institutes, survey firms and specialist consultancies, usually for a fixed "
+            "term tied to a program cycle."),
 ]
 
 
