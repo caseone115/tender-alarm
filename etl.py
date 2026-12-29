@@ -132,6 +132,31 @@ FAMILIES = {
 }
 
 
+def looks_like_code(t: str) -> bool:
+    """True when AusTender put the notice ID in the title field instead of a name.
+
+    Roughly 9 in 10 contract notices carry their own ID as the title (e.g.
+    "4600030815", "ATDSEN") with the real subject in `description`. Showing the
+    ID as the page heading is useless to a reader and to a search engine.
+    """
+    t = (t or "").strip()
+    if not t or len(t) > 16 or " " in t:
+        return False
+    if any(ch.islower() for ch in t):
+        return False
+    return any(ch.isdigit() for ch in t) or t.isupper()
+
+
+def display_title(title: str, description: str) -> str:
+    title = (title or "").strip()
+    desc = (description or "").strip()
+    if looks_like_code(title) and desc:
+        if len(desc) <= 140:
+            return desc
+        return desc[:140].rsplit(" ", 1)[0].rstrip(",;:-") + "…"
+    return title
+
+
 def parse(rel: dict) -> dict | None:
     contract = (rel.get("contracts") or [{}])[0]
     award = (rel.get("awards") or [{}])[0]
@@ -153,11 +178,13 @@ def parse(rel: dict) -> dict | None:
     except Exception:
         value = None
     addr = (buyer.get("address") or {}) or {}
+    raw_title = (contract.get("title") or "").strip()
+    raw_desc = (contract.get("description") or "").strip()
     return {
         "ocid": rel.get("ocid"),
         "cn_id": contract.get("id") or rel.get("ocid"),
-        "title": (contract.get("title") or "").strip() or "(no title published)",
-        "description": (contract.get("description") or "").strip(),
+        "title": display_title(raw_title, raw_desc) or "(no title published)",
+        "description": raw_desc,
         "agency": (buyer.get("name") or "").strip(),
         "agency_slug": slug(buyer.get("name") or ""),
         "supplier": (supplier or {}).get("name", "").strip(),
