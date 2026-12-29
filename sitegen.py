@@ -451,6 +451,12 @@ def main():
         if c["category_code"]: ca[(c["category_code"], c["category"])].append(c)
         if c["state"]: st[(c["state"], c["state"])].append(c)
 
+    # Paginated listings: a big agency or category has thousands of notices, so
+    # every contract gets an inbound link from its hub instead of only the
+    # newest 60/80 being reachable.
+    extra_urls: list[str] = []
+    PER_AG, PER_CA = 60, 80
+
     for (slug, name), items in ag.items():
         tot = sum(x["value"] or 0 for x in items)
         sup = defaultdict(float); slug_of = {}
@@ -459,21 +465,37 @@ def main():
                 sup[x["supplier"]] += x["value"] or 0
                 slug_of[x["supplier"]] = x["supplier_slug"]
         top = sorted(sup.items(), key=lambda t: -t[1])[:8]
-        body = (f'<h1>{esc(name)} — contracts awarded</h1>'
-                f'<p class="lead">{len(items)} contract notices worth {money(tot)} published on AusTender.</p>'
-                + (f'<p class="panel"><a href="../expiring/agency/{esc(slug)}.html">'
-                   f'{esc(name)} contracts expiring in the next 12 months &rarr;</a></p>'
-                   if (slug, name) in exp_by_ag and len(exp_by_ag[(slug, name)]) >= 10 else '')
-                + (('<h2>Largest suppliers</h2><ul class="list">' + "".join(
+        npages = max(1, (len(items) + PER_AG - 1) // PER_AG)
+        for p in range(npages):
+            chunk = items[p * PER_AG:(p + 1) * PER_AG]
+            fn = f"{slug}.html" if p == 0 else f"{slug}-{p+1}.html"
+            body = (f'<h1>{esc(name)} — contracts awarded'
+                    + (f' (page {p+1} of {npages})' if npages > 1 and p else '') + '</h1>'
+                    f'<p class="lead">{len(items)} contract notices worth {money(tot)} published on AusTender.</p>')
+            if p == 0:
+                body += ((f'<p class="panel"><a href="../expiring/agency/{esc(slug)}.html">'
+                          f'{esc(name)} contracts expiring in the next 12 months &rarr;</a></p>')
+                         if (slug, name) in exp_by_ag and len(exp_by_ag[(slug, name)]) >= 10 else '')
+                body += (('<h2>Largest suppliers</h2><ul class="list">' + "".join(
                     (f'<li><div class="row"><a class="t" href="../supplier/{esc(slug_of.get(k, ""))}.html">{esc(k)}</a>'
                      f'<span class="val">{money(v)}</span></div></li>')
                     if slug_of.get(k, "") in SUP_KEEP else
                     (f'<li><div class="row"><span>{esc(k)}</span><span class="val">{money(v)}</span></div></li>')
                     for k, v in top) + '</ul>') if top else '')
-                + f'<h2>Contracts</h2><ul class="list">' + "".join(contract_item(c, "../") for c in items[:60]) + '</ul>')
-        write(OUT / "agency" / f"{slug}.html", f"{name} contracts awarded — {SITE}",
-              f"Contract notices published by {name}: {len(items)} contracts, {money(tot)} total value.", body, "../",
-              f"{BASE_URL}/agency/{slug}.html")
+            body += (f'<h2>Contracts</h2><ul class="list">'
+                     + "".join(contract_item(c, "../") for c in chunk) + '</ul>')
+            if npages > 1:
+                prev = f'{slug}.html' if p == 1 else f'{slug}-{p}.html'
+                body += ('<div class="pager">'
+                         + (f'<a href="{prev}">Previous</a>' if p else '')
+                         + (f'<a href="{slug}-{p+2}.html">Next</a>' if p + 1 < npages else '')
+                         + '</div>')
+            write(OUT / "agency" / fn,
+                  f"{name} contracts awarded" + (f" (page {p+1})" if p else "") + f" — {SITE}",
+                  f"Contract notices published by {name}: {len(items)} contracts, {money(tot)} total value.",
+                  body, "../", f"{BASE_URL}/agency/{fn}")
+            if p:
+                extra_urls.append(f"/agency/{fn}")
 
     for slug, items in su.items():
         if slug not in SUP_KEEP:
@@ -491,12 +513,26 @@ def main():
 
     for (code, name), items in ca.items():
         tot = sum(x["value"] or 0 for x in items)
-        body = (f'<h1>{esc(name)} — government contracts awarded</h1>'
-                f'<p class="lead">{len(items)} contracts, {money(tot)} total, newest first.</p>'
-                f'<ul class="list">' + "".join(contract_item(c, "../") for c in items[:80]) + '</ul>')
-        write(OUT / "category" / f"{code}.html", f"{name} contracts — Australian Government — {SITE}",
-              f"{len(items)} Australian Government contracts in {name}, {money(tot)} total.", body, "../",
-              f"{BASE_URL}/category/{code}.html")
+        npages = max(1, (len(items) + PER_CA - 1) // PER_CA)
+        for p in range(npages):
+            chunk = items[p * PER_CA:(p + 1) * PER_CA]
+            fn = f"{code}.html" if p == 0 else f"{code}-{p+1}.html"
+            body = (f'<h1>{esc(name)} — government contracts awarded'
+                    + (f' (page {p+1} of {npages})' if npages > 1 and p else '') + '</h1>'
+                    f'<p class="lead">{len(items)} contracts, {money(tot)} total, newest first.</p>'
+                    f'<ul class="list">' + "".join(contract_item(c, "../") for c in chunk) + '</ul>')
+            if npages > 1:
+                prev = f'{code}.html' if p == 1 else f'{code}-{p}.html'
+                body += ('<div class="pager">'
+                         + (f'<a href="{prev}">Previous</a>' if p else '')
+                         + (f'<a href="{code}-{p+2}.html">Next</a>' if p + 1 < npages else '')
+                         + '</div>')
+            write(OUT / "category" / fn,
+                  f"{name} contracts" + (f" (page {p+1})" if p else "") + f" — Australian Government — {SITE}",
+                  f"{len(items)} Australian Government contracts in {name}, {money(tot)} total.", body, "../",
+                  f"{BASE_URL}/category/{fn}")
+            if p:
+                extra_urls.append(f"/category/{fn}")
 
     # ---- index pages
     def index_page(title, lead, items, prefix, fn):
@@ -588,6 +624,7 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     urls += [f"/category/{s}.html" for (s, _) in ca]
     urls += [f"/page-{i}.html" for i in range(2, pages + 1)]
     urls += exp_urls
+    urls += extra_urls
     today = date.today().isoformat()
     # A sitemap holds at most 50,000 URLs, so the site is split into 45,000-URL
     # chunks with a sitemap index at /sitemap.xml. Below one chunk, the index
