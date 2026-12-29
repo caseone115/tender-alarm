@@ -528,6 +528,11 @@ def main():
     cntd = Counter(base_desc.values())
     page_desc = {s: (t if cntd[t] == 1 else t[:-1] + f' Contract notice {s}.') for s, t in base_desc.items()}
 
+    # Trade landing page for each notice's category, where a trade page exists
+    # (same test as the category pages): 54k notices linking to 32 trade hubs.
+    trade_panel = {nm: trades_module.category_panel(nm, "../")
+                   for nm in {r["category"] for r in rows}}
+
     for c in rows:
         rel = "../"
         kv = [
@@ -588,6 +593,7 @@ def main():
                 + f'<div class="panel"><table class="kv">{table}</table></div>'
                 + ctx
                 + expiring_note(c, rel)
+                + trade_panel.get(c["category"], "")
                 + more
                 + f'<p class="meta">Figures are as published by the procuring entity. '
                 f'<a href="{rel}index.html">Back to the latest contracts</a>.</p>')
