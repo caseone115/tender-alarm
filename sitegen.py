@@ -707,7 +707,7 @@ can be checked against the store). Nothing about you is stored or passed on.</p>
 <h2>Alerts</h2>
 <p>Start with the <a href="calendar.html">free Re-tender Calendar</a> — the largest contracts ending in the next
 90 days, as a PDF. Paid daily email alerts (new tenders matched to your trade, state and keywords) are coming.
-Until then, the contract list is free and unlimited.</p>""")
+Until then, the contract list is free and unlimited.</p>\n<script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"Australian Government contract awards (AusTender OCDS)","description":"Australian Government contract notices published on AusTender in 2026: agency, supplier, value, category, dates, contract period and procurement method, with a page for every notice, agency, supplier, category and contract expiring in the next 12 months.","url":"https://caseone115.github.io/tender-alarm/about.html","license":"https://creativecommons.org/licenses/by/3.0/au/","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Tender Alarm","url":"https://caseone115.github.io/tender-alarm/"},"isBasedOn":"https://api.tenders.gov.au/ocds/","spatialCoverage":{"@type":"Country","name":"Australia"},"temporalCoverage":"2026-01-01/2026-12-31","keywords":["AusTender","government tenders","Australian Government contracts","procurement","contract awards"],"distribution":[{"@type":"DataDownload","encodingFormat":"application/xml","contentUrl":"https://caseone115.github.io/tender-alarm/sitemap.xml"}]}</script>""")
     write(OUT / "about.html", f"About — {SITE}", "How Tender Alarm collects AusTender contract data, and its licence.", body, "", f"{BASE_URL}/about.html")
 
     # ---- free calendar landing page (lead magnet)
