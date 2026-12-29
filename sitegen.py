@@ -77,6 +77,12 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <strong>Bidding for one of these?</strong> The Government Tender Bid Kit — the plain-English guide, the bid/no-bid scorer, a response outline in the order panels expect, and the compliance checklist. <strong>A$39</strong> &rarr;</a>
 </div>
 <footer><div>{attrib}</div></footer>
+<script>(function(){{var A='https://abacus.jasoncameron.dev/hit/tender-alarm-2026/';
+function p(k){{try{{fetch(A+k,{{mode:'no-cors',keepalive:true}}).catch(function(){{}})}}catch(e){{}}}}
+try{{if(/^\\/(tender-alarm\\/)?(index\\.html|expiring\\.html|calendar\\.html|guides\\/.*)?$/.test(location.pathname)&&!sessionStorage.getItem('ta')){{sessionStorage.setItem('ta','1');p('hub-view')}}}}catch(e){{}}
+document.addEventListener('click',function(e){{var a=e.target&&e.target.closest?e.target.closest('a[href*="gumroad.com"]'):null;
+if(a){{p(a.href.indexOf('tender-bid-kit')>-1?'buy-click':'calendar-click')}}}},true);
+}})()</script>
 </body></html>"""
 
 
@@ -674,6 +680,10 @@ CC-BY 3.0 AU. Records are shown as published; mistakes in the source are mistake
 <p>Two views are published: contracts awarded (by publication date) and contracts expiring in the next twelve months
 (by contract end date), so you can see both what an agency buys and when that work has to be re-awarded.</p>
 <p>Tender Alarm is independent and not affiliated with the Australian Government.</p>
+<h2>Cookies and counting</h2>
+<p>No cookies, no advertising, no personal data. Two anonymous things are counted with a free hit
+counter: whether a hub page was opened, and whether a Gumroad button was clicked (so the numbers
+can be checked against the store). Nothing about you is stored or passed on.</p>
 <h2>Alerts</h2>
 <p>Start with the <a href="calendar.html">free Re-tender Calendar</a> — the largest contracts ending in the next
 90 days, as a PDF. Paid daily email alerts (new tenders matched to your trade, state and keywords) are coming.
@@ -741,14 +751,25 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     hub_urls += exp_urls
     hub_urls += extra_urls
     sup_urls = [f"/supplier/{s}.html" for s in su if s in SUP_KEEP]
-    con_urls = [f"/contracts/{c['slug']}.html" for c in rows]
     today = date.today().isoformat()
+
+    con_urls = []
+    con_lastmod = {}
+    for c in rows:
+        u = f"/contracts/{c['slug']}.html"
+        con_urls.append(u)
+        # Truthful lastmod: a notice page's content is the award as published,
+        # so its date is the publication date. Claiming the build date for all
+        # 54,613 pages (as before) would make lastmod useless to a crawler.
+        pub = (c["published"] or "")[:10]
+        con_lastmod[u] = pub if len(pub) == 10 and pub[4] == "-" else today
 
     def write_sitemap(name: str, us: list):
         sm = ['<?xml version="1.0" encoding="UTF-8"?>',
               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
         for u in us:
-            sm.append(f"<url><loc>{BASE_URL}{u}</loc><lastmod>{today}</lastmod></url>")
+            loc, lm = u if isinstance(u, tuple) else (u, today)
+            sm.append(f"<url><loc>{BASE_URL}{loc}</loc><lastmod>{lm}</lastmod></url>")
         sm.append("</urlset>")
         (OUT / name).write_text("\n".join(sm))
 
@@ -756,7 +777,7 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     parts = []
     for n, chunk in enumerate([con_urls[i:i + CHUNK] for i in range(0, len(con_urls), CHUNK)] or [[]], 1):
         name = "sitemap-contracts.xml" if len(con_urls) <= CHUNK else f"sitemap-contracts-{n}.xml"
-        write_sitemap(name, chunk)
+        write_sitemap(name, [(u, con_lastmod[u]) for u in chunk])
         parts.append(name)
     write_sitemap("sitemap-suppliers.xml", sup_urls)
     parts.append("sitemap-suppliers.xml")
