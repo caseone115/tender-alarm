@@ -176,7 +176,7 @@ def main():
     total = 0
     for w in windows:
         row = con.execute("SELECT rows FROM fetch_log WHERE window=?", (w,)).fetchone()
-        if row and row[0] > 0:
+        if row and (row[0] > 0 or date.fromisoformat(w) < today - timedelta(days=2)):
             continue
         rels = fetch(date.fromisoformat(w))
         rows = [parse(r) for r in rels]
