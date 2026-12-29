@@ -57,6 +57,7 @@ ul.list li{padding:12px 0;border-bottom:1px solid var(--line)}
 ul.list li:last-child{border-bottom:0}
 ul.list a.t{color:var(--ink);font-weight:600}
 .tag{display:inline-block;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-right:6px}
+.tag.hot{color:var(--warn);border-color:#5a4326}
 input.search{width:100%;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:#0b0f14;color:var(--ink);font-size:15px;margin:6px 0 14px}
 .pager{display:flex;gap:10px;justify-content:center;margin:22px 0}
 .pager a,.pager span{padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:var(--mut);font-size:14px}
@@ -758,6 +759,14 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
           "".join(f'<li><a class="t" href="{p.split("/")[-1]}">{esc(t)}</a><div class="meta">{esc(d)}</div></li>'
                   for p, t, d in guide_module.GUIDES) + '</ul>', "../", f"{BASE_URL}/guides/")
 
+    # ---- open tenders (only once atm.py has captured the live list)
+    tender_urls: list[str] = []
+    atms_file = ROOT / "data" / "atms.json"
+    if atms_file.exists():
+        import sitegen_tenders
+        tender_urls = sitegen_tenders.build(OUT, json.loads(atms_file.read_text(encoding="utf-8")),
+                                            rows, write, BAND, BASE_URL)
+
     # ---- sitemap + robots
     # Sitemaps are split by page type, not just by size: the ~4k hub pages
     # (index, guides, agencies, categories, expiring) sit in one small file a
@@ -802,6 +811,9 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
         parts.append(name)
     write_sitemap("sitemap-suppliers.xml", sup_urls)
     parts.append("sitemap-suppliers.xml")
+    if tender_urls:
+        write_sitemap("sitemap-tenders.xml", tender_urls)
+        parts.append("sitemap-tenders.xml")
     write_sitemap("sitemap-hubs.xml", hub_urls)
     parts.append("sitemap-hubs.xml")
     idx = ['<?xml version="1.0" encoding="UTF-8"?>',
@@ -810,14 +822,15 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
         idx.append(f"<sitemap><loc>{BASE_URL}/{name}</loc><lastmod>{today}</lastmod></sitemap>")
     idx.append("</sitemapindex>")
     (OUT / "sitemap.xml").write_text("\n".join(idx))
-    urls = con_urls + sup_urls + hub_urls
+    urls = con_urls + sup_urls + hub_urls + tender_urls
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {BASE_URL}/sitemap.xml\n")
     (OUT / ".nojekyll").write_text("")
     # IndexNow key file — sitegen wipes docs/, so it must be rewritten here or
     # the key location 404s between a deploy and the next indexnow.py run.
     (OUT / "8f3c1d7a4b2e4f90a6c5d3e1b7f29a41.txt").write_text("8f3c1d7a4b2e4f90a6c5d3e1b7f29a41")
 
-    print(f"pages: {len(urls)} urls; contracts {len(rows)}; agencies {len(ag)}; suppliers {len(su)}; categories {len(ca)}")
+    print(f"pages: {len(urls)} urls; contracts {len(rows)}; agencies {len(ag)}; suppliers {len(su)}; categories {len(ca)}"
+          + (f"; open-tender urls {len(tender_urls)}" if tender_urls else ""))
 
 
 if __name__ == "__main__":
