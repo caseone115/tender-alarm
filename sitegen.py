@@ -471,7 +471,7 @@ def main():
             fn = f"{slug}.html" if p == 0 else f"{slug}-{p+1}.html"
             body = (f'<h1>{esc(name)} — contracts awarded'
                     + (f' (page {p+1} of {npages})' if npages > 1 and p else '') + '</h1>'
-                    f'<p class="lead">{len(items)} contract notices worth {money(tot)} published on AusTender.</p>')
+                    f'<p class="lead">{len(items):,} contract notices worth {money(tot)} published on AusTender.</p>')
             if p == 0:
                 body += ((f'<p class="panel"><a href="../expiring/agency/{esc(slug)}.html">'
                           f'{esc(name)} contracts expiring in the next 12 months &rarr;</a></p>')
@@ -505,7 +505,7 @@ def main():
         name = Counter(x["supplier"] for x in items).most_common(1)[0][0]
         tot = sum(x["value"] or 0 for x in items)
         body = (f'<h1>{esc(name)} — Australian Government contracts won</h1>'
-                f'<p class="lead">{len(items)} Commonwealth contract notices, {money(tot)} of work.</p>'
+                f'<p class="lead">{len(items):,} Commonwealth contract notices, {money(tot)} of work.</p>'
                 f'<ul class="list">' + "".join(contract_item(c, "../") for c in items[:100]) + '</ul>')
         write(OUT / "supplier" / f"{slug}.html", f"{name} — government contracts won — {SITE}",
               f"{name} has {len(items)} Australian Government contract awards worth {money(tot)}.", body, "../",
@@ -519,7 +519,7 @@ def main():
             fn = f"{code}.html" if p == 0 else f"{code}-{p+1}.html"
             body = (f'<h1>{esc(name)} — government contracts awarded'
                     + (f' (page {p+1} of {npages})' if npages > 1 and p else '') + '</h1>'
-                    f'<p class="lead">{len(items)} contracts, {money(tot)} total, newest first.</p>'
+                    f'<p class="lead">{len(items):,} contracts, {money(tot)} total, newest first.</p>'
                     f'<ul class="list">' + "".join(contract_item(c, "../") for c in chunk) + '</ul>')
             if npages > 1:
                 prev = f'{code}.html' if p == 1 else f'{code}-{p}.html'
