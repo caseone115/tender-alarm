@@ -12,6 +12,7 @@ from collections import defaultdict, Counter
 from datetime import datetime, date
 from pathlib import Path
 import guides as guide_module
+import trades as trades_module
 import unspsc
 
 ROOT = Path(__file__).resolve().parent
@@ -699,8 +700,8 @@ def main():
                 extra_urls.append(f"/category/{fn}")
 
     # ---- index pages
-    def index_page(title, lead, items, prefix, fn):
-        body = (f'<h1>{esc(title)}</h1><p class="lead">{esc(lead)}</p>' + BAND + '<ul class="list">' +
+    def index_page(title, lead, items, prefix, fn, extra=""):
+        body = (f'<h1>{esc(title)}</h1><p class="lead">{esc(lead)}</p>' + BAND + extra + '<ul class="list">' +
                 "".join(f'<li><div class="row"><a class="t" href="{prefix}/{esc(sl)}.html">{esc(nm)}</a>'
                         f'<span class="val">{cnt}</span></div></li>' for sl, nm, cnt in items) + '</ul>')
         write(OUT / fn, f"{title} — {SITE}", lead, body, "", f"{BASE_URL}/{fn}")
@@ -711,7 +712,8 @@ def main():
                sorted([(s, Counter(x["supplier"] for x in v).most_common(1)[0][0], len(v))
                        for s, v in su.items() if s in SUP_KEEP], key=lambda t: -t[2]), "supplier", "suppliers.html")
     index_page("Categories", "Contract notices by UNSPSC category.",
-               sorted([(s, cat_disp(s, n), len(v)) for (s, n), v in ca.items()], key=lambda t: -t[2]), "category", "categories.html")
+               sorted([(s, cat_disp(s, n), len(v)) for (s, n), v in ca.items()], key=lambda t: -t[2]), "category", "categories.html",
+               extra=trades_module.links_panel(""))
 
     # ---- about
     body = ("""<h1>About Tender Alarm</h1>
@@ -784,7 +786,14 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     write(OUT / "guides" / "index.html", f"Guides — {SITE}", "Practical guides to finding and winning Australian Government work.",
           '<h1>Guides</h1><p class="lead">How government buying works, and how to use the public record to aim.</p>' + BAND + '<ul class="list">' +
           "".join(f'<li><a class="t" href="{p.split("/")[-1]}">{esc(t)}</a><div class="meta">{esc(d)}</div></li>'
-                  for p, t, d in guide_module.GUIDES) + '</ul>', "../", f"{BASE_URL}/guides/")
+                  for p, t, d in guide_module.GUIDES)
+          + '</ul>'
+          + '<p class="panel">Looking for work in your trade? '
+            '<a href="../trades.html">Government contracts by trade</a> &mdash; cleaning, IT, security, building '
+            'maintenance, catering and more.</p>', "../", f"{BASE_URL}/guides/")
+
+    # ---- trade landing pages (cleaning, IT, security, ... - plain trade names)
+    trade_urls = trades_module.build(con, OUT, write, BAND, BASE_URL)
 
     # ---- open tenders (only once atm.py has captured the live list)
     tender_urls: list[str] = []
@@ -807,6 +816,7 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     hub_urls += [f"/page-{i}.html" for i in range(2, pages + 1)]
     hub_urls += exp_urls
     hub_urls += extra_urls
+    hub_urls += trade_urls
     sup_urls = [f"/supplier/{s}.html" for s in su if s in SUP_KEEP]
     today = date.today().isoformat()
 
