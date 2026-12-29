@@ -230,7 +230,8 @@ def build_expiring(con):
                'ready. Contracts already extended are less likely to move; contracts ending with no extension '
                'are the opening.</p>'
                '<p>Values and dates are as published on AusTender. A contract may have been extended since '
-               'this record was published.</p></div>')
+               'this record was published. New to this? '
+               '<a href="guides/contracts-expiring-soon.html">How to work backwards from an end date</a>.</p></div>')
     write(OUT / "expiring.html",
           f"Australian Government contracts expiring soon — {len(rows):,} ending in the next 12 months — {SITE}",
           f"{len(rows):,} Australian Government contracts worth {money(total_val)} expire in the next 12 months, "

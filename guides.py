@@ -10,6 +10,9 @@ GUIDES = [
     ("guides/reading-government-contract-awards.html",
      "What government contract awards tell you before you bid",
      "How to use published AusTender contract notices to understand a buyer's spend, the incumbents, typical contract sizes and when the current arrangements expire."),
+    ("guides/contracts-expiring-soon.html",
+     "Government contracts expiring soon: how to find the next re-tender",
+     "How to use published contract end dates to find work that is about to come back to market, and how to judge whether a contract is really likely to be re-awarded."),
 ]
 
 SHELL = """<h1>{title}</h1>
@@ -123,5 +126,43 @@ a missing supplier name usually means the notice was published that way.</p>
 <p>Open the agency page for a buyer you care about and sort by value. Read the last two years. Then open the
 supplier pages of the top three winners and see where else they win. That is the map of your market, and it is
 public.</p>
+""",
+"guides/contracts-expiring-soon.html": """
+<h2>Why an end date is the most useful field on a contract notice</h2>
+<p>Every contract notice on AusTender carries a period: a start date and an end date. The end date is the day the
+current arrangement runs out. Long before that day an agency has to decide what happens next — extend, go back to
+market, or change the way it buys. The buying usually starts six to eighteen months ahead of the end date, because
+the agency has to define the requirement, get approval, and run the process before the old contract stops.</p>
+<p>That makes published end dates the closest thing to a forward calendar of government work. You can read
+<a href="../expiring.html">every Commonwealth contract ending in the next 12 months</a> on Tender Alarm, by month,
+by category and by agency, and each contract page shows when that particular arrangement ends.</p>
+<h2>How to work backwards from an end date</h2>
+<ul class="list">
+<li><strong>Pick the end date, then subtract.</strong> If a contract ends in September 2027, the approach to market
+is likely to appear somewhere between roughly March and July 2027. That is when your capability statement and
+references need to be ready.</li>
+<li><strong>Check the holder.</strong> The incumbent has the advantage and usually the relationship. If the work is
+being done well, expect an extension; if the agency has published a variation that stretches the term, the date
+you are looking at is not the real deadline.</li>
+<li><strong>Check the size and the method.</strong> A$40,000 of gardening services and a A$900M ICT panel are
+bought in completely different ways. Small values often go to limited tenders and standing offers; large ones
+attract a full open process with a long lead time.</li>
+<li><strong>Look at the buyer's other contracts in your category.</strong> <a href="../expiring.html">The expiring
+lists</a> grouped by <a href="../expiring/category/information-technology.html">category</a> and by
+<a href="../expiring/agency/department-of-defence.html">agency</a> show what is coming out of contract at the same
+buyer at the same time — which is how a single approach to market becomes a multi-year arrangement.</li>
+</ul>
+<h2>What an expiring contract does not tell you</h2>
+<p>An end date is not an announcement. An agency can extend a contract, re-award it to the same supplier, or stop
+buying the service altogether. A notice can also be superseded by a later variation without the earlier record
+being withdrawn. Treat the date as a reason to research, not a promise that work is available.</p>
+<p>Nor does the record say what the work was actually like, who the sub-contractors were, or how the agency scores
+responses. That part you learn by reading the approach to market when it appears, and by talking to the buyer
+before it does.</p>
+<h2>A short routine</h2>
+<p>Once a month, open the expiring page for the months six to twelve months out, filter to the categories you can
+deliver, and write down the agencies that appear more than once. Then read each of those agencies' pages to see
+what else they buy and who wins it. Two hours a month on that routine puts you ahead of every supplier waiting for
+a portal email to arrive.</p>
 """,
 }
