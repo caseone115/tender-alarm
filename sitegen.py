@@ -7,7 +7,7 @@ site into docs/ for GitHub Pages. No dependencies.
 AusTender data is (c) Commonwealth of Australia, CC-BY 3.0 AU.
 """
 from __future__ import annotations
-import html, json, shutil, sqlite3
+import bisect, html, json, shutil, sqlite3
 from collections import defaultdict, Counter
 from datetime import datetime, date
 from pathlib import Path
@@ -410,6 +410,29 @@ def main():
               body, "", f"{BASE_URL}/" if p == 0 else f"{BASE_URL}/{name}")
 
     # ---- per contract
+    # Context for each notice page: its neighbours in the agency's list, the
+    # supplier's other awards, and its value rank inside the agency. This gives
+    # every one of the ~55k pages its own sentences and a few links to pages
+    # close to it, instead of the same boilerplate everywhere.
+    ag_rows: dict[str, list] = defaultdict(list)
+    su_rows: dict[str, list] = defaultdict(list)
+    for c in rows:
+        if c["agency_slug"]:
+            ag_rows[c["agency_slug"]].append(c)
+        if c["supplier_slug"]:
+            su_rows[c["supplier_slug"]].append(c)
+    ag_pos = {x["slug"]: i for lst in ag_rows.values() for i, x in enumerate(lst)}
+    su_pos = {x["slug"]: i for lst in su_rows.values() for i, x in enumerate(lst)}
+    ag_sorted = {s: sorted((x["value"] or 0) for x in lst) for s, lst in ag_rows.items()}
+    exp_ag_slugs = {sl for (sl, _nm) in exp_by_ag if len(exp_by_ag[(sl, _nm)]) >= 10}
+
+    def ordinal(n: int) -> str:
+        if 10 <= n % 100 <= 20:
+            suffix = "th"
+        else:
+            suffix = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+        return f"{n}{suffix}"
+
     for c in rows:
         rel = "../"
         kv = [
@@ -433,10 +456,43 @@ def main():
         desc_txt = (c["description"] or "").strip()
         title_txt = (c["title"] or "").strip()
         lead = f'<p class="lead">{esc(desc_txt)}</p>' if desc_txt and desc_txt != title_txt else ""
+        # Where this notice sits among the agency's awards, by value.
+        ctx = ""
+        srt = ag_sorted.get(c["agency_slug"] or "")
+        if srt and len(srt) >= 20 and (c["value"] or 0) > 0:
+            rank = len(srt) - bisect.bisect_left(srt, c["value"])
+            ctx = (f'<p class="meta">By value this is the {ordinal(rank)} largest of the '
+                   f'{len(srt):,} {esc(c["agency"])} contract notices recorded here.</p>')
+        # Neighbouring notices: same agency either side in time, and the
+        # supplier's other awards. Unique per page, and a crawl path through the
+        # oldest notices that a hub only links from its last page.
+        more = ""
+        alist = ag_rows.get(c["agency_slug"] or "", [])
+        if len(alist) > 1:
+            i = ag_pos[c["slug"]]
+            near = alist[max(0, i - 2):i] + alist[i + 1:i + 3]
+            more += (f'<div class="panel"><h2>More {esc(c["agency"])} contract notices</h2>'
+                     f'<ul class="list">' + "".join(contract_item(x, rel) for x in near) + '</ul>'
+                     f'<p class="meta"><a href="{rel}agency/{esc(c["agency_slug"])}.html">'
+                     f'All {esc(c["agency"])} contracts awarded</a>'
+                     + (f' &middot; <a href="{rel}expiring/agency/{esc(c["agency_slug"])}.html">'
+                        f'expiring in the next 12 months</a>' if c["agency_slug"] in exp_ag_slugs else '')
+                     + '</p></div>')
+        slist = su_rows.get(c["supplier_slug"] or "", [])
+        if len(slist) > 1 and c["supplier_slug"]:
+            j = su_pos[c["slug"]]
+            others = (slist[j + 1:j + 3] + slist[max(0, j - 2):j])[:3]
+            more += (f'<div class="panel"><h2>Other contracts awarded to {esc(c["supplier"])}</h2>'
+                     f'<ul class="list">' + "".join(contract_item(x, rel) for x in others) + '</ul>'
+                     + (f'<p class="meta"><a href="{rel}supplier/{esc(c["supplier_slug"])}.html">'
+                        f'All {esc(c["supplier"])} contracts</a></p>' if c["supplier_slug"] in SUP_KEEP else '')
+                     + '</div>')
         body = (f'<h1>{esc(c["title"])}</h1>'
                 + lead
                 + f'<div class="panel"><table class="kv">{table}</table></div>'
+                + ctx
                 + expiring_note(c, rel)
+                + more
                 + f'<p class="meta">Figures are as published by the procuring entity. '
                 f'<a href="{rel}index.html">Back to the latest contracts</a>.</p>')
         write(OUT / "contracts" / f'{c["slug"]}.html', f'{c["title"]} — {c["agency"]} — {money(c["value"])}',
@@ -616,38 +672,47 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
                   for p, t, d in guide_module.GUIDES) + '</ul>', "../", f"{BASE_URL}/guides/")
 
     # ---- sitemap + robots
-    urls = ["/"] + ["/about.html", "/calendar.html", "/agencies.html", "/suppliers.html", "/categories.html", "/guides/"]
-    urls += ["/" + p for p, _, _ in guide_module.GUIDES]
-    urls += [f"/contracts/{c['slug']}.html" for c in rows]
-    urls += [f"/agency/{s}.html" for (s, _) in ag]
-    urls += [f"/supplier/{s}.html" for s in su if s in SUP_KEEP]
-    urls += [f"/category/{s}.html" for (s, _) in ca]
-    urls += [f"/page-{i}.html" for i in range(2, pages + 1)]
-    urls += exp_urls
-    urls += extra_urls
+    # Sitemaps are split by page type, not just by size: the ~4k hub pages
+    # (index, guides, agencies, categories, expiring) sit in one small file a
+    # crawler can take in whole, the supplier pages in another, and the 54k
+    # notice pages in 45,000-URL chunks. A sitemap holds at most 50,000 URLs.
+    hub_urls = ["/"] + ["/about.html", "/calendar.html", "/agencies.html", "/suppliers.html",
+                        "/categories.html", "/guides/"]
+    hub_urls += ["/" + p for p, _, _ in guide_module.GUIDES]
+    hub_urls += [f"/agency/{s}.html" for (s, _) in ag]
+    hub_urls += [f"/category/{s}.html" for (s, _) in ca]
+    hub_urls += [f"/page-{i}.html" for i in range(2, pages + 1)]
+    hub_urls += exp_urls
+    hub_urls += extra_urls
+    sup_urls = [f"/supplier/{s}.html" for s in su if s in SUP_KEEP]
+    con_urls = [f"/contracts/{c['slug']}.html" for c in rows]
     today = date.today().isoformat()
-    # A sitemap holds at most 50,000 URLs, so the site is split into 45,000-URL
-    # chunks with a sitemap index at /sitemap.xml. Below one chunk, the index
-    # is skipped and sitemap.xml holds the URLs directly.
-    CHUNK = 45000
-    chunks = [urls[i:i + CHUNK] for i in range(0, len(urls), CHUNK)] or [[]]
-    parts = []
-    for n, chunk in enumerate(chunks, 1):
+
+    def write_sitemap(name: str, us: list):
         sm = ['<?xml version="1.0" encoding="UTF-8"?>',
               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-        for u in chunk:
+        for u in us:
             sm.append(f"<url><loc>{BASE_URL}{u}</loc><lastmod>{today}</lastmod></url>")
         sm.append("</urlset>")
-        name = "sitemap.xml" if len(chunks) == 1 else f"sitemap-{n}.xml"
         (OUT / name).write_text("\n".join(sm))
+
+    CHUNK = 45000
+    parts = []
+    for n, chunk in enumerate([con_urls[i:i + CHUNK] for i in range(0, len(con_urls), CHUNK)] or [[]], 1):
+        name = "sitemap-contracts.xml" if len(con_urls) <= CHUNK else f"sitemap-contracts-{n}.xml"
+        write_sitemap(name, chunk)
         parts.append(name)
-    if len(parts) > 1:
-        idx = ['<?xml version="1.0" encoding="UTF-8"?>',
-               '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-        for name in parts:
-            idx.append(f"<sitemap><loc>{BASE_URL}/{name}</loc><lastmod>{today}</lastmod></sitemap>")
-        idx.append("</sitemapindex>")
-        (OUT / "sitemap.xml").write_text("\n".join(idx))
+    write_sitemap("sitemap-suppliers.xml", sup_urls)
+    parts.append("sitemap-suppliers.xml")
+    write_sitemap("sitemap-hubs.xml", hub_urls)
+    parts.append("sitemap-hubs.xml")
+    idx = ['<?xml version="1.0" encoding="UTF-8"?>',
+           '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for name in parts:
+        idx.append(f"<sitemap><loc>{BASE_URL}/{name}</loc><lastmod>{today}</lastmod></sitemap>")
+    idx.append("</sitemapindex>")
+    (OUT / "sitemap.xml").write_text("\n".join(idx))
+    urls = con_urls + sup_urls + hub_urls
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {BASE_URL}/sitemap.xml\n")
     (OUT / ".nojekyll").write_text("")
     # IndexNow key file — sitegen wipes docs/, so it must be rewritten here or
