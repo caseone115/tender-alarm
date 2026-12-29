@@ -68,7 +68,8 @@ TRADES = [
             "development, specialist skills, and programs delivered to the public. Most awards run to registered "
             "training organisations with a standing panel place."),
  dict(slug="labour-hire", name="labour hire and recruitment", label="Labour hire & recruitment",
-      match=r"personnel|recruitment|labour|staffing|employment|temporary",
+      match=r"personnel|recruitment|labour|staffing|employment|temporary|human resources",
+      exclude=r"unemployment",
       intro="Temporary personnel and recruitment is the single largest category of Commonwealth contract notices by "
             "count. Most of it runs through panels and labour-hire arrangements; the award record shows which "
             "agencies spend most and which suppliers hold the places."),
@@ -100,7 +101,7 @@ TRADES = [
             "formal."),
  dict(slug="transport-freight", name="transport and freight", label="Transport & freight",
       match=r"transport|freight|logistic|courier|haulage|warehous|removal|cargo",
-      exclude=r"components|vehicles|aircraft|military|war|equipment",
+      exclude=r"components|vehicles|aircraft|military|\bwar\b|weapon|equipment|mailing services",
       intro="Freight, courier, removals, warehousing and passenger transport are bought continuously across the "
             "country. Contracts are usually regional and renewed on end date."),
  dict(slug="waste-recycling", name="waste and recycling", label="Waste & recycling",
@@ -125,8 +126,9 @@ TRADES = [
       intro="Engineering, project management and management consulting are bought through panels and open "
             "tenders, with values in the millions. The buyers are the big delivery agencies."),
  dict(slug="fleet-vehicles", name="fleet and vehicles", label="Fleet & automotive",
-      match=r"motor vehicle|fleet|automotive|\btyre\b|\btire\b|vehicle maintenance|vehicle bodies",
-      exclude=r"insurance|retirement|components|war",
+      match=r"motor vehicle|fleet|automotive|\btyre\b|\btire\b|vehicle maintenance|vehicle bodies|vehicle rental|"
+            r"vehicle leasing|vehicle hire",
+      exclude=r"insurance|retirement|components|\bwar\b",
       intro="Vehicles, fleet management, servicing and tyres are bought by every agency that runs a fleet, which "
             "is most of them. Fleet management services are the larger contracts."),
  dict(slug="furniture-office", name="office furniture", label="Furniture & office supplies",
@@ -137,6 +139,67 @@ TRADES = [
       match=r"electrical|electric|lighting|solar", exclude=r"equipment and components|pneumatic",
       intro="Electrical works, lighting, cabling and solar are bought by agencies with buildings to maintain and "
             "sites to power. Contract sizes range from a single lighting upgrade to multi-year service contracts."),
+ dict(slug="environmental-consulting", name="environmental consulting", label="Environmental consultants",
+      match=r"environmental|earth science|ecolog|contaminat|remediat|heritage|hydrogeolog",
+      exclude=r"management system|equipment",
+      intro="Environmental management, impact assessment, contaminated-site work, ecology and heritage studies are "
+            "bought by agencies before they build, dig or change how a site is used. Much of it is bought through "
+            "panels and standing offers, so the award record shows who holds a place and when it is next renewed."),
+ dict(slug="fuel-supply", name="fuel supply", label="Fuel suppliers",
+      match=r"\bfuel|petroleum|diesel|petrol|lubricant|gasoline|bunker", exclude=r"equipment|storage tank",
+      intro="Diesel, petrol, lubricants and gas are bought wherever an agency runs vehicles, generators or vessels: "
+            "fleets, depots, hospitals, emergency services and defence sites. Supply is usually a standing offer or "
+            "a card arrangement, and the award record names the supplier that holds it."),
+ dict(slug="property-leasing-management", name="property management and leasing",
+      label="Property managers & landlords",
+      match=r"lease and rental of property|property management|real estate", exclude=r"",
+      intro="The Commonwealth leases office space across the country and pays property managers to run it. Lease "
+            "awards name the landlord and the building; property management awards name the firm managing the "
+            "tenancy. Both show a landlord or a property manager where the next requirement is."),
+ dict(slug="management-consulting", name="management consulting", label="Management consultants",
+      match=r"management support|business administration|project administration|procurement services|"
+            r"business intelligence consulting|corporate objectives", exclude=r"",
+      intro="Management support, business administration, procurement advice, project planning and policy "
+            "development are bought across every portfolio. It is the broadest services market in the "
+            "Commonwealth and the most relationship-driven: the buyers below are the client, and the incumbents "
+            "are who you would be replacing."),
+ dict(slug="agriculture", name="agriculture and farming", label="Agriculture & farming",
+      match=r"crop production|livestock|farming|agricultur|veterinar|forestry|fishing|aquacultur",
+      exclude=r"equipment|machinery",
+      intro="Crop production, livestock services, fisheries and forestry work is bought by the agriculture "
+            "portfolio, research agencies and land managers. Contracts are seasonal and regional, and the same "
+            "suppliers appear year after year."),
+ dict(slug="community-services", name="community services", label="Community services providers",
+      match=r"community and social|independent living|vocational rehabilitation|psychologist|counsel|welfare|"
+            r"disability", exclude=r"",
+      intro="Community and social services, rehabilitation, independent-living aids and psychology services are "
+            "bought by the social services, health and justice portfolios. Award values are often modest and the "
+            "buyers are program areas rather than central procurement, so the agency list below is the map."),
+ dict(slug="laboratory-scientific", name="laboratory and scientific supply",
+      label="Lab & scientific suppliers",
+      match=r"laboratory|scientific|measuring and observing|testing instrument|spectrom|microscop",
+      exclude=r"medical equipment",
+      intro="Laboratory equipment, consumables, instruments and testing supplies are bought by research "
+            "institutes, hospitals, forensic and environmental labs and universities. Awards are frequent and "
+            "small, which suits a specialist supplier with a defined product range."),
+ dict(slug="aviation", name="aviation", label="Aviation & aircraft",
+      match=r"aircraft|aviation|airport|aerodrome|avionics",
+      exclude=r"military|\bwar\b|weapons|unmanned|components|simulat|reconnaissance",
+      intro="Aircraft, maintenance, parts and aviation support are bought by agencies that fly: surveillance, "
+            "transport, emergency services, research and training. Airworthiness and certification requirements "
+            "narrow the field, and the suppliers that hold the work are listed below."),
+ dict(slug="safety-workwear", name="safety equipment and workwear", label="Safety gear & workwear",
+      match=r"personal safety|protective|fire fighting|uniform|clothing|workwear|footwear",
+      exclude=r"weapons|ammunition|security and personal safety",
+      intro="Personal protective equipment, uniforms, clothing and fire-fighting gear are bought by every agency "
+            "with a workforce in the field: emergency services, corrections, defence, construction and "
+            "maintenance. Ranges are bought on standing offers, so the renewal is the opening."),
+ dict(slug="mailing-records", name="mailing and records management",
+      label="Mail houses & records management",
+      match=r"mailing|document storage|library or documentation|transcribing|records manage", exclude=r"",
+      intro="Bulk mail, transcribing, document storage and library services are bought by agencies with records to "
+            "move, keep or hand over. Mail houses and records-storage firms hold these contracts for years, and "
+            "the award record shows which agency holds which."),
 ]
 
 
