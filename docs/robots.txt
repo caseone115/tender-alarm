@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://caseone115.github.io/tender-alarm/sitemap.xml

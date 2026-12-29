@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Fetch Australian Government contract awards from the AusTender OCDS API
+into a local SQLite store.
+
+API: https://api.tenders.gov.au/ocds/findByDates/contractPublished/<start>/<end>
+Data is Commonwealth of Australia, CC-BY 3.0 AU (attribution required).
+
+Usage:
+  etl.py --days 90        # backfill/refresh the last N days
+  etl.py --since 2026-01-01
+"""
+from __future__ import annotations
+import argparse, json, sqlite3, ssl, sys, time, urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DB = ROOT / "data" / "tenders.db"
+BASE = "https://api.tenders.gov.au/ocds/findByDates/contractPublished/{}/{}"
+CTX = ssl.create_default_context()
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS contracts (
+  ocid TEXT PRIMARY KEY,
+  cn_id TEXT, title TEXT, description TEXT,
+  agency TEXT, agency_slug TEXT,
+  supplier TEXT, supplier_slug TEXT,
+  supplier_abn TEXT,
+  value REAL, category TEXT, category_code TEXT,
+  state TEXT,
+  published TEXT, start_date TEXT, end_date TEXT,
+  method TEXT, url TEXT
+);
+CREATE TABLE IF NOT EXISTS fetch_log (window TEXT PRIMARY KEY, fetched TEXT, rows INTEGER);
+CREATE INDEX IF NOT EXISTS idx_contracts_pub ON contracts(published);
+CREATE INDEX IF NOT EXISTS idx_contracts_agency ON contracts(agency_slug);
+CREATE INDEX IF NOT EXISTS idx_contracts_supplier ON contracts(supplier_slug);
+CREATE INDEX IF NOT EXISTS idx_contracts_cat ON contracts(category_code);
+"""
+
+
+def fetch_window(start_iso: str, end_iso: str) -> list[dict]:
+    url = BASE.format(start_iso, end_iso)
+    req = urllib.request.Request(url, headers={"User-Agent": "TenderAlarm/1.0 (data.gov.au OCDS client)"})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=90, context=CTX) as r:
+                data = json.load(r)
+            return data.get("releases", [])
+        except Exception as e:  # noqa
+            print(f"  retry {start_iso} ({attempt+1}): {e}", file=sys.stderr)
+            time.sleep(3 * (attempt + 1))
+    return []
+
+
+PAGE_CAP = 100
+
+
+def fetch(day: date, start_iso: str | None = None, end_iso: str | None = None) -> list[dict]:
+    """Fetch a window, halving it when the API's 100-record cap is hit."""
+    if start_iso is None:
+        start_iso = f"{day.isoformat()}T00:00:00Z"
+    if end_iso is None:
+        end_iso = f"{(day + timedelta(days=1)).isoformat()}T00:00:00Z"
+    rels = fetch_window(start_iso, end_iso)
+    if len(rels) < PAGE_CAP:
+        return rels
+    a = datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+    b = datetime.fromisoformat(end_iso.replace("Z", "+00:00"))
+    if (b - a) <= timedelta(hours=1):
+        return rels
+    mid = a + (b - a) / 2
+    mid_iso = mid.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return fetch(day, start_iso, mid_iso) + fetch(day, mid_iso, end_iso)
+
+
+def slug(s: str) -> str:
+    import re
+    s = (s or "").lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return re.sub(r"-+", "-", s)
+
+
+def categorise(code: str) -> str:
+    """UNSPSC family -> plain-English category (top two digits)."""
+    return FAMILIES.get((code or "")[:2], "Other goods and services")
+
+
+FAMILIES = {
+    "10": "Live animals and plants", "11": "Mineral and textile materials", "12": "Chemicals",
+    "13": "Rubber and plastics", "14": "Paper and packaging", "15": "Fuels and lubricants",
+    "20": "Mining and drilling machinery", "21": "Farming and forestry machinery",
+    "22": "Building and construction machinery", "23": "Industrial manufacturing machinery",
+    "24": "Material handling and storage", "25": "Vehicles and transport equipment",
+    "26": "Power generation and distribution", "27": "Tools and general machinery",
+    "30": "Structures and building components", "31": "Manufacturing components",
+    "32": "Electronic components", "39": "Electrical systems and lighting", "40": "Distribution and conditioning",
+    "41": "Laboratory and measuring equipment", "42": "Medical equipment", "43": "Information technology",
+    "44": "Office equipment and supplies", "45": "Printing and publishing", "46": "Defence and security",
+    "47": "Cleaning equipment and supplies", "48": "Service industry equipment",
+    "49": "Sports and recreational equipment", "50": "Food and beverage", "51": "Drugs and pharmaceuticals",
+    "52": "Domestic appliances", "53": "Personal care", "54": "Timepieces and jewellery",
+    "55": "Published products", "56": "Furniture", "60": "Musical and educational equipment",
+    "64": "Financial instruments", "70": "Farming and fishing services", "71": "Mining services",
+    "72": "Building and facility services", "73": "Industrial production services",
+    "76": "Industrial cleaning services", "77": "Environmental services", "78": "Transportation services",
+    "80": "Management and business professionals", "81": "Engineering and research",
+    "82": "Editorial and media services", "83": "Public utilities", "84": "Financial and insurance services",
+    "85": "Healthcare services", "86": "Education and training", "90": "Travel and accommodation",
+    "91": "Personal and domestic services", "92": "Defence and public safety services",
+    "93": "Politics and civic affairs", "94": "Organisations and clubs", "95": "Land and buildings",
+}
+
+
+def parse(rel: dict) -> dict | None:
+    contract = (rel.get("contracts") or [{}])[0]
+    award = (rel.get("awards") or [{}])[0]
+    parties = rel.get("parties") or []
+    buyer = next((p for p in parties if "procuringEntity" in (p.get("roles") or [])), None)
+    supplier = next((p for p in parties if "supplier" in (p.get("roles") or [])), None)
+    if not buyer:
+        return None
+    items = contract.get("items") or []
+    code = ""
+    for it in items:
+        c = (it or {}).get("classification") or {}
+        if c.get("id"):
+            code = c["id"]
+            break
+    val = (contract.get("value") or {}).get("amount")
+    try:
+        value = float(val) if val is not None else None
+    except Exception:
+        value = None
+    addr = (buyer.get("address") or {}) or {}
+    return {
+        "ocid": rel.get("ocid"),
+        "cn_id": contract.get("id") or rel.get("ocid"),
+        "title": (contract.get("title") or "").strip() or "(no title published)",
+        "description": (contract.get("description") or "").strip(),
+        "agency": (buyer.get("name") or "").strip(),
+        "agency_slug": slug(buyer.get("name") or ""),
+        "supplier": (supplier or {}).get("name", "").strip(),
+        "supplier_slug": slug((supplier or {}).get("name", "")),
+        "supplier_abn": next((i.get("id") for i in ((supplier or {}).get("additionalIdentifiers") or [])
+                              if i.get("scheme") == "AU-ABN"), ""),
+        "value": value,
+        "category": categorise(code),
+        "category_code": code,
+        "state": addr.get("region", "") or "",
+        "published": rel.get("date", ""),
+        "start_date": (contract.get("period") or {}).get("startDate", ""),
+        "end_date": (contract.get("period") or {}).get("endDate", ""),
+        "method": (rel.get("tender") or {}).get("procurementMethodDetails", "") or "",
+        "url": f"https://www.tenders.gov.au/cn/show/{contract.get('id','')}",
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--days", type=int, default=0)
+    ap.add_argument("--since")
+    args = ap.parse_args()
+    DB.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(DB)
+    con.executescript(SCHEMA)
+    today = date.today()
+    if args.since:
+        start = date.fromisoformat(args.since)
+    else:
+        start = today - timedelta(days=(args.days or 7))
+    windows = []
+    d = start
+    while d < today:
+        windows.append(d.isoformat())
+        d += timedelta(days=1)
+    total = 0
+    for w in windows:
+        row = con.execute("SELECT rows FROM fetch_log WHERE window=?", (w,)).fetchone()
+        if row and row[0] > 0:
+            continue
+        rels = fetch(date.fromisoformat(w))
+        rows = [parse(r) for r in rels]
+        rows = [r for r in rows if r and r["ocid"]]
+        con.executemany("""INSERT OR REPLACE INTO contracts
+          (ocid, cn_id, title, description, agency, agency_slug, supplier, supplier_slug,
+           supplier_abn, value, category, category_code, state, published, start_date, end_date, method, url)
+          VALUES (:ocid,:cn_id,:title,:description,:agency,:agency_slug,:supplier,:supplier_slug,
+           :supplier_abn,:value,:category,:category_code,:state,:published,:start_date,:end_date,:method,:url)""", rows)
+        con.execute("INSERT OR REPLACE INTO fetch_log (window, fetched, rows) VALUES (?,?,?)",
+                    (w, datetime.now(timezone.utc).isoformat(timespec="seconds"), len(rows)))
+        con.commit()
+        total += len(rows)
+        print(f"{w}: {len(rows)} contracts")
+    n = con.execute("SELECT COUNT(*) FROM contracts").fetchone()[0]
+    print(f"new rows {total}; total in store {n}")
+
+
+if __name__ == "__main__":
+    main()
