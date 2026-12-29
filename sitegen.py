@@ -23,6 +23,18 @@ ATTRIB = ("Data: AusTender contract notices, Department of Finance, "
           "CC-BY 3.0 AU. Category names: UNSPSC&reg; codes (UNDP). "
           "Not affiliated with the Australian Government.")
 
+# Above-the-fold offer for the hub pages. The footer band on every page is
+# below 40-70 rows of list, so on a phone the first screen carried no offer at
+# all; this puts the product and the free PDF where a visitor lands.
+BAND = ('<div class="band">'
+        '<a class="b1" href="https://teeterbot.gumroad.com/l/tender-bid-kit">'
+        '<strong>Government Tender Bid Kit &mdash; A$39</strong>'
+        '<span>Bidding for one of these? The plain-English guide, the bid/no-bid scorer, '
+        'a response outline in the order panels expect and the compliance checklist &rarr;</span></a>'
+        '<a class="b2" href="https://teeterbot.gumroad.com/l/retender-calendar">'
+        'Free: Re-tender Calendar (PDF)</a>'
+        '</div>')
+
 CSS = """
 :root{--bg:#0d1117;--panel:#161b22;--line:#26303d;--ink:#e6edf3;--mut:#9aa7b4;--dim:#6e7b8a;--brand:#3fb950;--brand2:#2f81f7;--warn:#d29922}
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
@@ -52,6 +64,12 @@ input.search{width:100%;padding:11px 14px;border-radius:10px;border:1px solid va
 .cta strong{color:#8ff0a4}
 .cta.free{background:linear-gradient(135deg,#0e1b2b,#12243a);border-color:#24406e}
 .cta.free strong{color:#8fbcff}
+.band{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#10261a,#0e1b2b);border:1px solid #24422e;border-radius:12px;padding:12px 15px;margin:0 0 18px}
+.band a.b1{color:var(--ink);text-decoration:none;min-width:min(100%,420px);flex:1 1 380px}
+.band a.b1:hover{text-decoration:none}
+.band a.b1 strong{display:block;color:#8ff0a4;font-size:15.5px}
+.band a.b1 span{display:block;color:var(--mut);font-size:13.5px;line-height:1.45}
+.band a.b2{font-size:13.5px;color:#8fbcff;border:1px solid #24406e;border-radius:8px;padding:8px 12px;white-space:nowrap}
 footer{border-top:1px solid var(--line);margin-top:44px;padding:22px 0 40px;color:var(--dim);font-size:13px}
 table.kv{width:100%;border-collapse:collapse}table.kv td{padding:8px 0;border-bottom:1px solid var(--line);vertical-align:top}
 table.kv td:first-child{color:var(--dim);width:38%;font-size:14px}
@@ -215,6 +233,7 @@ def build_expiring(con):
            f'<p class="lead">{len(rows):,} Commonwealth contracts worth {money(total_val)} reach their '
            f'end date between now and {month_label(sorted(by_ym)[-1])}. When a contract ends the buyer has to '
            f'go back to market — these are the re-tenders that are coming.</p>']
+    hub.append(BAND)
     hub.append('<h2>By month</h2><ul class="list">')
     for ym in sorted(by_ym):
         items = by_ym[ym]
@@ -426,6 +445,7 @@ def main():
         body = (f'<h1>Australian Government contracts, awarded</h1>'
                 f'<p class="lead">Every contract notice published by the Commonwealth, newest first — '
                 f'{len(rows):,} contracts in the database. Who bought what, from whom, for how much.</p>'
+                + (BAND if p == 0 else '')
                 + ('<p class="panel">Work that is about to come back to market: '
                    '<a href="expiring.html">Australian Government contracts expiring in the next 12 months</a> '
                    '&mdash; by month, category and agency.</p>' if p == 0 else '')
@@ -728,12 +748,13 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
 """)
     # ---- guides
     for path, title, desc in guide_module.GUIDES:
-        body = guide_module.SHELL.format(title=esc(title), desc=esc(desc), body=guide_module.BODIES[path])
+        body = guide_module.SHELL.format(title=esc(title), desc=esc(desc),
+                                         body=BAND + guide_module.BODIES[path])
         out = OUT / path
         write(out, f"{title} — {SITE}", desc, body, "../", f"{BASE_URL}/{path}")
     (OUT / "guides").mkdir(exist_ok=True)
     write(OUT / "guides" / "index.html", f"Guides — {SITE}", "Practical guides to finding and winning Australian Government work.",
-          '<h1>Guides</h1><p class="lead">How government buying works, and how to use the public record to aim.</p><ul class="list">' +
+          '<h1>Guides</h1><p class="lead">How government buying works, and how to use the public record to aim.</p>' + BAND + '<ul class="list">' +
           "".join(f'<li><a class="t" href="{p.split("/")[-1]}">{esc(t)}</a><div class="meta">{esc(d)}</div></li>'
                   for p, t, d in guide_module.GUIDES) + '</ul>', "../", f"{BASE_URL}/guides/")
 
