@@ -209,6 +209,9 @@ def main():
     ap.add_argument("--since")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--force", action="store_true", help="refetch even windows already complete")
+    ap.add_argument("--include-today", action="store_true",
+                    help="also fetch today's (still incomplete) window so same-day awards appear on the site; "
+                         "that window stays complete=0 so it is refetched in full tomorrow")
     args = ap.parse_args()
     DB.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB)
@@ -223,7 +226,8 @@ def main():
         start = today - timedelta(days=(args.days or 7))
     windows = []
     d = start
-    while d < today:
+    end_day = today + timedelta(days=1) if args.include_today else today
+    while d < end_day:
         windows.append(d.isoformat())
         d += timedelta(days=1)
     todo = []
@@ -245,7 +249,8 @@ def main():
               VALUES (:ocid,:cn_id,:title,:description,:agency,:agency_slug,:supplier,:supplier_slug,
                :supplier_abn,:value,:category,:category_code,:state,:published,:start_date,:end_date,:method,:url)""", rows)
             con.execute("INSERT OR REPLACE INTO fetch_log (window, fetched, rows, complete) VALUES (?,?,?,?)",
-                        (w, datetime.now(timezone.utc).isoformat(timespec="seconds"), len(rows), 1 if complete else 0))
+                        (w, datetime.now(timezone.utc).isoformat(timespec="seconds"), len(rows),
+                         1 if (complete and w != today.isoformat()) else 0))
             con.commit()
             total += len(rows)
             print(f"{w}: {len(rows)} contracts{' (partial)' if not complete else ''}", flush=True)
