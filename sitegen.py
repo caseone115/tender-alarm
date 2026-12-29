@@ -530,6 +530,9 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     (OUT / "sitemap.xml").write_text("\n".join(sm))
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {BASE_URL}/sitemap.xml\n")
     (OUT / ".nojekyll").write_text("")
+    # IndexNow key file — sitegen wipes docs/, so it must be rewritten here or
+    # the key location 404s between a deploy and the next indexnow.py run.
+    (OUT / "8f3c1d7a4b2e4f90a6c5d3e1b7f29a41.txt").write_text("8f3c1d7a4b2e4f90a6c5d3e1b7f29a41")
 
     print(f"pages: {len(urls)} urls; contracts {len(rows)}; agencies {len(ag)}; suppliers {len(su)}; categories {len(ca)}")
 

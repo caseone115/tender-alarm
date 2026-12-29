@@ -11,6 +11,7 @@ Usage:
 """
 from __future__ import annotations
 import argparse, json, sqlite3, ssl, sys, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -39,37 +40,57 @@ CREATE INDEX IF NOT EXISTS idx_contracts_cat ON contracts(category_code);
 """
 
 
-def fetch_window(start_iso: str, end_iso: str) -> list[dict]:
-    url = BASE.format(start_iso, end_iso)
+def get_json(url: str):
+    """GET one page of OCDS JSON, retrying transients. None on failure."""
     req = urllib.request.Request(url, headers={"User-Agent": "TenderAlarm/1.0 (data.gov.au OCDS client)"})
     for attempt in range(4):
         try:
             with urllib.request.urlopen(req, timeout=90, context=CTX) as r:
-                data = json.load(r)
-            return data.get("releases", [])
+                return json.load(r)
         except urllib.error.HTTPError as e:
             if e.code == 400:
-                print(f"  {start_iso}: 400 from the API, skipping", file=sys.stderr)
-                return []
-            print(f"  retry {start_iso} ({attempt+1}): {e}", file=sys.stderr)
+                return "400"  # the API's "nothing for this window" answer
+            print(f"  retry {url[:90]} ({attempt+1}): {e}", file=sys.stderr)
             time.sleep(3 * (attempt + 1))
         except Exception as e:  # noqa
-            print(f"  retry {start_iso} ({attempt+1}): {e}", file=sys.stderr)
+            print(f"  retry {url[:90]} ({attempt+1}): {e}", file=sys.stderr)
             time.sleep(3 * (attempt + 1))
-    return []
+    return None
 
 
 PAGE_CAP = 100
+MAX_PAGES = 60
 
 
-def fetch(day: date, start_iso: str | None = None, end_iso: str | None = None) -> list[dict]:
-    """Fetch a window, halving it when the API's 100-record cap is hit."""
+def fetch_window(start_iso: str, end_iso: str) -> tuple[list[dict], bool]:
+    """Fetch a whole window, following the API's links.next cursor.
+
+    The endpoint serves 100 records per page. Following the cursor is the only
+    way to get a busy day in full. Returns (releases, complete) where complete
+    is False if pagination stopped early (error or page cap) so the caller can
+    retry that window on the next run instead of treating it as done.
+    """
+    url = BASE.format(start_iso, end_iso)
+    rels: list[dict] = []
+    for _ in range(MAX_PAGES):
+        data = get_json(url)
+        if data == "400":
+            return rels, True  # API says there is nothing in this window
+        if data is None:
+            return rels, False
+        rels.extend(data.get("releases") or [])
+        nxt = ((data.get("links") or {}) or {}).get("next")
+        if not nxt:
+            return rels, True
+        url = nxt
+    return rels, False
+
+
+def fetch(day: date, start_iso: str | None = None, end_iso: str | None = None) -> tuple[list[dict], bool]:
     if start_iso is None:
         start_iso = f"{day.isoformat()}T00:00:00Z"
     if end_iso is None:
         end_iso = f"{(day + timedelta(days=1)).isoformat()}T00:00:00Z"
-    # The API caps at 100 records per day and rejects sub-day windows, so a
-    # 100-record day is the most that endpoint will give us.
     return fetch_window(start_iso, end_iso)
 
 
@@ -159,10 +180,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=0)
     ap.add_argument("--since")
+    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--force", action="store_true", help="refetch even windows already complete")
     args = ap.parse_args()
     DB.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB)
     con.executescript(SCHEMA)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(fetch_log)")}
+    if "complete" not in cols:
+        con.execute("ALTER TABLE fetch_log ADD COLUMN complete INTEGER DEFAULT 0")
     today = date.today()
     if args.since:
         start = date.fromisoformat(args.since)
@@ -173,26 +199,32 @@ def main():
     while d < today:
         windows.append(d.isoformat())
         d += timedelta(days=1)
-    total = 0
+    todo = []
     for w in windows:
-        row = con.execute("SELECT rows FROM fetch_log WHERE window=?", (w,)).fetchone()
-        if row and (row[0] > 0 or date.fromisoformat(w) < today - timedelta(days=2)):
-            continue
-        rels = fetch(date.fromisoformat(w))
-        rows = [parse(r) for r in rels]
-        rows = [r for r in rows if r and r["ocid"]]
-        con.executemany("""INSERT OR REPLACE INTO contracts
-          (ocid, cn_id, title, description, agency, agency_slug, supplier, supplier_slug,
-           supplier_abn, value, category, category_code, state, published, start_date, end_date, method, url)
-          VALUES (:ocid,:cn_id,:title,:description,:agency,:agency_slug,:supplier,:supplier_slug,
-           :supplier_abn,:value,:category,:category_code,:state,:published,:start_date,:end_date,:method,:url)""", rows)
-        con.execute("INSERT OR REPLACE INTO fetch_log (window, fetched, rows) VALUES (?,?,?)",
-                    (w, datetime.now(timezone.utc).isoformat(timespec="seconds"), len(rows)))
-        con.commit()
-        total += len(rows)
-        print(f"{w}: {len(rows)} contracts")
+        row = con.execute("SELECT rows, complete FROM fetch_log WHERE window=?", (w,)).fetchone()
+        if not args.force and row and row[1] == 1:
+            continue  # fully paginated already
+        todo.append(w)
+    print(f"{len(todo)} windows to fetch of {len(windows)}", flush=True)
+    total = 0
+    with ThreadPoolExecutor(max_workers=args.workers) as ex:
+        results = ex.map(fetch, [date.fromisoformat(w) for w in todo])
+        for w, (rels, complete) in zip(todo, results):
+            rows = [parse(r) for r in rels]
+            rows = [r for r in rows if r and r["ocid"]]
+            con.executemany("""INSERT OR REPLACE INTO contracts
+              (ocid, cn_id, title, description, agency, agency_slug, supplier, supplier_slug,
+               supplier_abn, value, category, category_code, state, published, start_date, end_date, method, url)
+              VALUES (:ocid,:cn_id,:title,:description,:agency,:agency_slug,:supplier,:supplier_slug,
+               :supplier_abn,:value,:category,:category_code,:state,:published,:start_date,:end_date,:method,:url)""", rows)
+            con.execute("INSERT OR REPLACE INTO fetch_log (window, fetched, rows, complete) VALUES (?,?,?,?)",
+                        (w, datetime.now(timezone.utc).isoformat(timespec="seconds"), len(rows), 1 if complete else 0))
+            con.commit()
+            total += len(rows)
+            print(f"{w}: {len(rows)} contracts{' (partial)' if not complete else ''}", flush=True)
     n = con.execute("SELECT COUNT(*) FROM contracts").fetchone()[0]
-    print(f"new rows {total}; total in store {n}")
+    inc = con.execute("SELECT COUNT(*) FROM fetch_log WHERE complete=0").fetchone()[0]
+    print(f"new rows {total}; total in store {n}; incomplete windows {inc}")
 
 
 if __name__ == "__main__":
