@@ -428,9 +428,14 @@ def main():
             ("Source", f'<a href="{esc(c["url"])}" rel="nofollow">AusTender contract notice</a>'),
         ]
         table = "".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in kv)
+        # When the notice's own title was just its ID, the title is now the
+        # description — don't print the same sentence twice on the page.
+        desc_txt = (c["description"] or "").strip()
+        title_txt = (c["title"] or "").strip()
+        lead = f'<p class="lead">{esc(desc_txt)}</p>' if desc_txt and desc_txt != title_txt else ""
         body = (f'<h1>{esc(c["title"])}</h1>'
-                f'<p class="lead">{esc(c["description"]) or "Contract notice published on AusTender."}</p>'
-                f'<div class="panel"><table class="kv">{table}</table></div>'
+                + lead
+                + f'<div class="panel"><table class="kv">{table}</table></div>'
                 + expiring_note(c, rel)
                 + f'<p class="meta">Figures are as published by the procuring entity. '
                 f'<a href="{rel}index.html">Back to the latest contracts</a>.</p>')
