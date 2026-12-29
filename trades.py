@@ -235,6 +235,29 @@ def _item(c, root):
             f' &middot; {_d(c["published"])}</div></li>')
 
 
+def trades_for_category(cat_title: str) -> list:
+    """The TRADES entries whose regex matches this UNSPSC category title."""
+    return [tr for tr in TRADES if _match(tr, cat_title)]
+
+
+def category_panel(cat_title: str, root: str = "../") -> str:
+    """One-line panel on a category page pointing at the trade page it belongs to.
+
+    A category page is named after its UNSPSC code (\"Temporary personnel
+    services\"); the trade page is what a business actually searches for. The
+    link only appears when a trade regex matches the category title, so it can
+    never point at a page that was not built.
+    """
+    hits = trades_for_category(cat_title)
+    if not hits:
+        return ""
+    links = " or ".join(
+        f'<a href="{root}trades/{tr["slug"]}.html">government {_esc(tr["name"])} contracts</a>'
+        for tr in hits[:2])
+    return (f'<p class="panel">Read this by trade: {links} &mdash; who buys, who wins and '
+            f'what is ending soon.</p>')
+
+
 def links_panel(root: str = "") -> str:
     """Small panel pointing at the trade index; used on the categories page."""
     return (f'<p class="panel"><strong>Looking for work in your trade?</strong> '

@@ -103,7 +103,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="{root}style.css"></head><body>
 <header><div class="wrap"><div class="logo">Tender<span>Alarm</span></div>
-<nav><a href="{root}index.html">Latest</a>{navtenders}<a href="{root}expiring.html">Expiring</a><a href="{root}calendar.html">Free PDF</a><a href="{root}categories.html">Categories</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
+<nav><a href="{root}index.html">Latest</a>{navtenders}<a href="{root}expiring.html">Expiring</a><a href="{root}calendar.html">Free PDF</a><a href="{root}categories.html">Categories</a><a href="{root}trades.html">Trades</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
 </div></header>
 <main class="wrap">{body}</main>
 <div style="max-width:1000px;margin:26px auto 0;padding:0 18px">
@@ -686,6 +686,7 @@ def main():
                     + (f' (page {p+1} of {npages})' if npages > 1 and p else '') + '</h1>'
                     f'<p class="lead">{len(items):,} contracts, {money(tot)} total, newest first.</p>'
                     + (BAND if p == 0 else '')
+                    + (trades_module.category_panel(name, "../") if p == 0 else '')
                     + f'<ul class="list">' + "".join(contract_item(c, "../") for c in chunk) + '</ul>')
             if npages > 1:
                 prev = f'{code}.html' if p == 1 else f'{code}-{p}.html'
