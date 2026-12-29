@@ -8,7 +8,7 @@ AusTender data is (c) Commonwealth of Australia, CC-BY 3.0 AU.
 """
 from __future__ import annotations
 import html, json, shutil, sqlite3
-from collections import defaultdict
+from collections import defaultdict, Counter
 from datetime import datetime, date
 from pathlib import Path
 import guides as guide_module
@@ -63,7 +63,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <link rel="canonical" href="{canon}">
 <meta property="og:title" content="{title}"><meta property="og:description" content="{desc}">
 <meta property="og:type" content="website">
-<style>{css}</style></head><body>
+<link rel="stylesheet" href="{root}style.css"></head><body>
 <header><div class="wrap"><div class="logo">Tender<span>Alarm</span></div>
 <nav><a href="{root}index.html">Latest</a><a href="{root}expiring.html">Expiring</a><a href="{root}calendar.html">Free PDF</a><a href="{root}categories.html">Categories</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
 </div></header>
@@ -103,7 +103,7 @@ def d(s):
 
 def write(path: Path, title: str, desc: str, body: str, root: str, canon: str):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(PAGE.format(title=esc(title), desc=esc(desc), body=body, css=CSS,
+    path.write_text(PAGE.format(title=esc(title), desc=esc(desc), body=body,
                                 attrib=ATTRIB, root=root, canon=canon), encoding="utf-8")
 
 
@@ -366,9 +366,23 @@ def main():
         r["slug"] = (r["cn_id"] or r["ocid"]).replace("/", "-")
     global LOCAL_SLUGS
     LOCAL_SLUGS = {r["slug"] for r in rows}
+
+    # Supplier page threshold: a company with a single small contract is a thin
+    # page and there are thousands of them, so those are not generated. Two or
+    # more contracts, or one contract worth A$100k+, is a real public record.
+    sup_stats: dict[str, list] = {}
+    for r in rows:
+        s = r["supplier_slug"]
+        if not s:
+            continue
+        e = sup_stats.setdefault(s, [0, 0.0])
+        e[0] += 1
+        e[1] += r["value"] or 0
+    SUP_KEEP = {s for s, (n, v) in sup_stats.items() if n >= 2 or v >= 100_000}
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
+    (OUT / "style.css").write_text(CSS)
 
     # ---- expiring-soon pages (also gives agency pages their cross-link counts)
     exp_urls, exp_by_ag, exp_by_ym = build_expiring(con)
@@ -400,7 +414,9 @@ def main():
         rel = "../"
         kv = [
             ("Agency", f'<a href="{rel}agency/{esc(c["agency_slug"])}.html">{esc(c["agency"])}</a>' if c["agency_slug"] else "-"),
-            ("Supplier", f'<a href="{rel}supplier/{esc(c["supplier_slug"])}.html">{esc(c["supplier"])}</a>' if c["supplier_slug"] else "-"),
+            ("Supplier", f'<a href="{rel}supplier/{esc(c["supplier_slug"])}.html">{esc(c["supplier"])}</a>'
+             if c["supplier_slug"] and c["supplier_slug"] in SUP_KEEP
+             else (esc(c["supplier"]) or "-")),
             ("Supplier ABN", esc(c["supplier_abn"]) or "-"),
             ("Value", money(c["value"])),
             ("Category", f'<a href="{rel}category/{esc(c["category_code"])}.html">{esc(c["category"])}</a>' if c["category_code"] else "-"),
@@ -426,7 +442,7 @@ def main():
     ag = defaultdict(list); su = defaultdict(list); ca = defaultdict(list); st = defaultdict(list)
     for c in rows:
         if c["agency_slug"]: ag[(c["agency_slug"], c["agency"])].append(c)
-        if c["supplier_slug"]: su[(c["supplier_slug"], c["supplier"])].append(c)
+        if c["supplier_slug"]: su[c["supplier_slug"]].append(c)
         if c["category_code"]: ca[(c["category_code"], c["category"])].append(c)
         if c["state"]: st[(c["state"], c["state"])].append(c)
 
@@ -444,18 +460,26 @@ def main():
                    f'{esc(name)} contracts expiring in the next 12 months &rarr;</a></p>'
                    if (slug, name) in exp_by_ag and len(exp_by_ag[(slug, name)]) >= 10 else '')
                 + (('<h2>Largest suppliers</h2><ul class="list">' + "".join(
-                    f'<li><div class="row"><a class="t" href="../supplier/{esc(slug_of.get(k, ""))}.html">{esc(k)}</a><span class="val">{money(v)}</span></div></li>'
+                    (f'<li><div class="row"><a class="t" href="../supplier/{esc(slug_of.get(k, ""))}.html">{esc(k)}</a>'
+                     f'<span class="val">{money(v)}</span></div></li>')
+                    if slug_of.get(k, "") in SUP_KEEP else
+                    (f'<li><div class="row"><span>{esc(k)}</span><span class="val">{money(v)}</span></div></li>')
                     for k, v in top) + '</ul>') if top else '')
                 + f'<h2>Contracts</h2><ul class="list">' + "".join(contract_item(c, "../") for c in items[:60]) + '</ul>')
         write(OUT / "agency" / f"{slug}.html", f"{name} contracts awarded — {SITE}",
               f"Contract notices published by {name}: {len(items)} contracts, {money(tot)} total value.", body, "../",
               f"{BASE_URL}/agency/{slug}.html")
 
-    for (slug, name), items in su.items():
+    for slug, items in su.items():
+        if slug not in SUP_KEEP:
+            continue
+        # One company can be spelled several ways across notices; show the most
+        # common spelling and keep every contract on one page.
+        name = Counter(x["supplier"] for x in items).most_common(1)[0][0]
         tot = sum(x["value"] or 0 for x in items)
         body = (f'<h1>{esc(name)} — Australian Government contracts won</h1>'
                 f'<p class="lead">{len(items)} Commonwealth contract notices, {money(tot)} of work.</p>'
-                f'<ul class="list">' + "".join(contract_item(c, "../") for c in items[:60]) + '</ul>')
+                f'<ul class="list">' + "".join(contract_item(c, "../") for c in items[:100]) + '</ul>')
         write(OUT / "supplier" / f"{slug}.html", f"{name} — government contracts won — {SITE}",
               f"{name} has {len(items)} Australian Government contract awards worth {money(tot)}.", body, "../",
               f"{BASE_URL}/supplier/{slug}.html")
@@ -479,7 +503,8 @@ def main():
     index_page("Agencies", "Every Commonwealth entity that has published a contract notice.",
                sorted([(s, n, len(v)) for (s, n), v in ag.items()], key=lambda t: -t[2]), "agency", "agencies.html")
     index_page("Suppliers", "Every company that has won a Commonwealth contract in this database.",
-               sorted([(s, n, len(v)) for (s, n), v in su.items()], key=lambda t: -t[2]), "supplier", "suppliers.html")
+               sorted([(s, Counter(x["supplier"] for x in v).most_common(1)[0][0], len(v))
+                       for s, v in su.items() if s in SUP_KEEP], key=lambda t: -t[2]), "supplier", "suppliers.html")
     index_page("Categories", "Contract notices by UNSPSC category.",
                sorted([(s, n, len(v)) for (s, n), v in ca.items()], key=lambda t: -t[2]), "category", "categories.html")
 
@@ -554,16 +579,33 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     urls += ["/" + p for p, _, _ in guide_module.GUIDES]
     urls += [f"/contracts/{c['slug']}.html" for c in rows]
     urls += [f"/agency/{s}.html" for (s, _) in ag]
-    urls += [f"/supplier/{s}.html" for (s, _) in su]
+    urls += [f"/supplier/{s}.html" for s in su if s in SUP_KEEP]
     urls += [f"/category/{s}.html" for (s, _) in ca]
     urls += [f"/page-{i}.html" for i in range(2, pages + 1)]
     urls += exp_urls
     today = date.today().isoformat()
-    sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    for u in urls:
-        sm.append(f"<url><loc>{BASE_URL}{u}</loc><lastmod>{today}</lastmod></url>")
-    sm.append("</urlset>")
-    (OUT / "sitemap.xml").write_text("\n".join(sm))
+    # A sitemap holds at most 50,000 URLs, so the site is split into 45,000-URL
+    # chunks with a sitemap index at /sitemap.xml. Below one chunk, the index
+    # is skipped and sitemap.xml holds the URLs directly.
+    CHUNK = 45000
+    chunks = [urls[i:i + CHUNK] for i in range(0, len(urls), CHUNK)] or [[]]
+    parts = []
+    for n, chunk in enumerate(chunks, 1):
+        sm = ['<?xml version="1.0" encoding="UTF-8"?>',
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+        for u in chunk:
+            sm.append(f"<url><loc>{BASE_URL}{u}</loc><lastmod>{today}</lastmod></url>")
+        sm.append("</urlset>")
+        name = "sitemap.xml" if len(chunks) == 1 else f"sitemap-{n}.xml"
+        (OUT / name).write_text("\n".join(sm))
+        parts.append(name)
+    if len(parts) > 1:
+        idx = ['<?xml version="1.0" encoding="UTF-8"?>',
+               '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+        for name in parts:
+            idx.append(f"<sitemap><loc>{BASE_URL}/{name}</loc><lastmod>{today}</lastmod></sitemap>")
+        idx.append("</sitemapindex>")
+        (OUT / "sitemap.xml").write_text("\n".join(idx))
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {BASE_URL}/sitemap.xml\n")
     (OUT / ".nojekyll").write_text("")
     # IndexNow key file — sitegen wipes docs/, so it must be rewritten here or
