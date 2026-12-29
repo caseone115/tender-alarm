@@ -35,6 +35,22 @@ BAND = ('<div class="band">'
         'Free: Re-tender Calendar (PDF)</a>'
         '</div>')
 
+# A shorter band for the ~55k contract notice pages: most of them are reached
+# from a search on the agency, the supplier or the notice itself, so the offer
+# has to be on the first screen instead of below the facts table.
+CONTRACT_BAND = ('<div class="band">'
+                 '<a class="b1" href="https://teeterbot.gumroad.com/l/tender-bid-kit">'
+                 '<strong>Bidding for government work? Tender Bid Kit &mdash; A$39</strong>'
+                 '<span>The plain-English guide, the bid/no-bid scorer, a response outline and the '
+                 'compliance checklist &rarr;</span></a>'
+                 '<a class="b2" href="https://teeterbot.gumroad.com/l/retender-calendar">'
+                 'Free: Re-tender Calendar (PDF)</a>'
+                 '</div>')
+
+# True only when an open-tender list has been captured: the header link to the
+# /tenders section must never point at a page that was not built.
+NAV_TENDERS = False
+
 CSS = """
 :root{--bg:#0d1117;--panel:#161b22;--line:#26303d;--ink:#e6edf3;--mut:#9aa7b4;--dim:#6e7b8a;--brand:#3fb950;--brand2:#2f81f7;--warn:#d29922}
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
@@ -86,7 +102,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="{root}style.css"></head><body>
 <header><div class="wrap"><div class="logo">Tender<span>Alarm</span></div>
-<nav><a href="{root}index.html">Latest</a><a href="{root}expiring.html">Expiring</a><a href="{root}calendar.html">Free PDF</a><a href="{root}categories.html">Categories</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
+<nav><a href="{root}index.html">Latest</a>{navtenders}<a href="{root}expiring.html">Expiring</a><a href="{root}calendar.html">Free PDF</a><a href="{root}categories.html">Categories</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
 </div></header>
 <main class="wrap">{body}</main>
 <div style="max-width:1000px;margin:26px auto 0;padding:0 18px">
@@ -130,8 +146,10 @@ def d(s):
 
 def write(path: Path, title: str, desc: str, body: str, root: str, canon: str):
     path.parent.mkdir(parents=True, exist_ok=True)
+    navtenders = f'<a href="{root}tenders/index.html">Open tenders</a>' if NAV_TENDERS else ""
     path.write_text(PAGE.format(title=esc(title), desc=esc(desc), body=body,
-                                attrib=ATTRIB, root=root, canon=canon), encoding="utf-8")
+                                attrib=ATTRIB, root=root, canon=canon,
+                                navtenders=navtenders), encoding="utf-8")
 
 
 def contract_item(c, root):
@@ -282,7 +300,7 @@ def build_expiring(con):
         rel = "../"
         body = [f'<h1>Government contracts expiring in {month_label(ym)}</h1>',
                 f'<p class="lead">{len(items):,} Commonwealth contracts worth {money(v)} end in '
-                f'{month_label(ym)}. Largest first.</p>']
+                f'{month_label(ym)}. Largest first.</p>', BAND]
         fams = sorted({x["fam"] for x in items if x["category"]})
         fam_rows = []
         for fs in fams:
@@ -320,6 +338,7 @@ def build_expiring(con):
                 f'{month_label(ym)}.</p>'
                 f'<p class="meta"><a href="../{ym}.html">All contracts expiring in {month_label(ym)}</a> &middot; '
                 f'<a href="../category/{fs}.html">{esc(nm)} expiring — all months</a></p>'
+                + BAND +
                 f'<ul class="list">' + "".join(exp_item(c, "../../") for c in
                                               sorted(items, key=lambda x: -(x["value"] or 0))[:100]) + '</ul>')
         write(OUT / "expiring" / ym / f"{fs}.html",
@@ -335,7 +354,7 @@ def build_expiring(con):
         v = sum(x["value"] or 0 for x in items)
         body = [f'<h1>{esc(nm)} contracts expiring in the next 12 months</h1>',
                 f'<p class="lead">{len(items):,} {esc(nm).lower()} contracts worth {money(v)} end in the next '
-                f'year. Biggest first.</p>']
+                f'year. Biggest first.</p>', BAND]
         bym = defaultdict(list)
         for c in items:
             bym[c["ym"]].append(c)
@@ -384,7 +403,7 @@ def build_expiring(con):
         v = sum(x["value"] or 0 for x in items)
         body = [f'<h1>{esc(nm)} — contracts expiring in the next 12 months</h1>',
                 f'<p class="lead">{len(items):,} {esc(nm)} contracts worth {money(v)} end in the next year. '
-                f'Biggest first.</p>']
+                f'Biggest first.</p>', BAND]
         if sl in contract_agency_slugs:
             body.append(f'<p class="meta"><a href="../../agency/{esc(sl)}.html">All {esc(nm)} contracts '
                         f'awarded</a></p>')
@@ -414,8 +433,12 @@ def main():
     for r in rows:
         r["slug"] = (r["cn_id"] or r["ocid"]).replace("/", "-")
         r["category"] = unspsc.name_for(r.get("category_code"), r.get("category"))
-    global LOCAL_SLUGS
+    global LOCAL_SLUGS, NAV_TENDERS
     LOCAL_SLUGS = {r["slug"] for r in rows}
+
+    # The open-tender section is only linked once an ATM list has been captured
+    # (sitegen_tenders publishes /tenders from data/atms.json further down).
+    NAV_TENDERS = (ROOT / "data" / "atms.json").exists()
 
     # Supplier page threshold: a company with a single small contract is a thin
     # page and there are thousands of them, so those are not generated. Two or
@@ -558,6 +581,7 @@ def main():
                      + '</div>')
         body = (f'<h1>{esc(c["title"])}</h1>'
                 + lead
+                + CONTRACT_BAND
                 + f'<div class="panel"><table class="kv">{table}</table></div>'
                 + ctx
                 + expiring_note(c, rel)
@@ -598,6 +622,7 @@ def main():
                     + (f' (page {p+1} of {npages})' if npages > 1 and p else '') + '</h1>'
                     f'<p class="lead">{len(items):,} contract notices worth {money(tot)} published on AusTender.</p>')
             if p == 0:
+                body += BAND
                 body += ((f'<p class="panel"><a href="../expiring/agency/{esc(slug)}.html">'
                           f'{esc(name)} contracts expiring in the next 12 months &rarr;</a></p>')
                          if (slug, name) in exp_by_ag and len(exp_by_ag[(slug, name)]) >= 10 else '')
@@ -632,7 +657,8 @@ def main():
         tot = sum(x["value"] or 0 for x in items)
         body = (f'<h1>{esc(name)} — Australian Government contracts won</h1>'
                 f'<p class="lead">{len(items):,} Commonwealth contract notices, {money(tot)} of work.</p>'
-                f'<ul class="list">' + "".join(contract_item(c, "../") for c in items[:100]) + '</ul>')
+                + BAND
+                + f'<ul class="list">' + "".join(contract_item(c, "../") for c in items[:100]) + '</ul>')
         write(OUT / "supplier" / f"{slug}.html", f"{name} — government contracts won — {SITE}",
               f"{name} has {len(items)} Australian Government contract awards worth {money(tot)}.", body, "../",
               f"{BASE_URL}/supplier/{slug}.html")
@@ -656,7 +682,8 @@ def main():
             body = (f'<h1>{esc(disp)} — government contracts awarded'
                     + (f' (page {p+1} of {npages})' if npages > 1 and p else '') + '</h1>'
                     f'<p class="lead">{len(items):,} contracts, {money(tot)} total, newest first.</p>'
-                    f'<ul class="list">' + "".join(contract_item(c, "../") for c in chunk) + '</ul>')
+                    + (BAND if p == 0 else '')
+                    + f'<ul class="list">' + "".join(contract_item(c, "../") for c in chunk) + '</ul>')
             if npages > 1:
                 prev = f'{code}.html' if p == 1 else f'{code}-{p}.html'
                 body += ('<div class="pager">'
@@ -673,7 +700,7 @@ def main():
 
     # ---- index pages
     def index_page(title, lead, items, prefix, fn):
-        body = (f'<h1>{esc(title)}</h1><p class="lead">{esc(lead)}</p><ul class="list">' +
+        body = (f'<h1>{esc(title)}</h1><p class="lead">{esc(lead)}</p>' + BAND + '<ul class="list">' +
                 "".join(f'<li><div class="row"><a class="t" href="{prefix}/{esc(sl)}.html">{esc(nm)}</a>'
                         f'<span class="val">{cnt}</span></div></li>' for sl, nm, cnt in items) + '</ul>')
         write(OUT / fn, f"{title} — {SITE}", lead, body, "", f"{BASE_URL}/{fn}")
