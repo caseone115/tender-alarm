@@ -473,7 +473,9 @@ def main():
                 + (BAND if p == 0 else '')
                 + ('<p class="panel">Work that is about to come back to market: '
                    '<a href="expiring.html">Australian Government contracts expiring in the next 12 months</a> '
-                   '&mdash; by month, category and agency.</p>' if p == 0 else '')
+                   '&mdash; by month, category and agency. Or read it by trade: '
+                   '<a href="trades.html">government contracts by trade</a> &mdash; cleaning, IT, security, '
+                   'environmental consulting, fuel supply and 32 trades in all.</p>' if p == 0 else '')
                 + f'<input class="search" id="q" placeholder="Search agency, supplier, title or category...">'
                 f'<ul class="list" id="list">{items}</ul>'
                 f'<div class="pager">' + (f'<a href="{"index.html" if p == 1 else f"page-{p}.html"}">Previous</a>' if p else '') +
