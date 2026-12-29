@@ -7,7 +7,7 @@
 <meta property="og:type" content="website">
 <style>
 :root{--bg:#0d1117;--panel:#161b22;--line:#26303d;--ink:#e6edf3;--mut:#9aa7b4;--dim:#6e7b8a;--brand:#3fb950;--brand2:#2f81f7;--warn:#d29922}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
 a{color:var(--brand2);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:1000px;margin:0 auto;padding:0 18px}
 header{border-bottom:1px solid var(--line);background:#0b0f14;position:sticky;top:0;z-index:5}
@@ -38,7 +38,7 @@ table.kv td:first-child{color:var(--dim);width:38%;font-size:14px}
 @media(max-width:640px){h1{font-size:24px}header .wrap{height:auto;padding:10px 18px;flex-wrap:wrap}nav{margin-left:0}}
 </style></head><body>
 <header><div class="wrap"><div class="logo">Tender<span>Alarm</span></div>
-<nav><a href="index.html">Latest</a><a href="categories.html">Categories</a><a href="agencies.html">Agencies</a><a href="suppliers.html">Suppliers</a><a href="guides/index.html">Guides</a><a href="about.html">About</a></nav>
+<nav><a href="index.html">Latest</a><a href="expiring.html">Expiring</a><a href="categories.html">Categories</a><a href="agencies.html">Agencies</a><a href="suppliers.html">Suppliers</a><a href="guides/index.html">Guides</a><a href="about.html">About</a></nav>
 </div></header>
 <main class="wrap"><h1>About Tender Alarm</h1>
 <p class="lead">A free, searchable record of what the Australian Government buys, from whom, and for how much.</p>
@@ -49,6 +49,8 @@ they buy it from. If you are a supplier, this is your public record.</p></div>
 <h2>Where the data comes from</h2>
 <p>AusTender's Open Contracting Data Standard API (api.tenders.gov.au), published by the Department of Finance under
 CC-BY 3.0 AU. Records are shown as published; mistakes in the source are mistakes here.</p>
+<p>Two views are published: contracts awarded (by publication date) and contracts expiring in the next twelve months
+(by contract end date), so you can see both what an agency buys and when that work has to be re-awarded.</p>
 <p>Tender Alarm is independent and not affiliated with the Australian Government.</p>
 <h2>Alerts</h2>
 <p>Paid daily email alerts — new tenders matched to your trade, state and keywords — are coming. Until then, the

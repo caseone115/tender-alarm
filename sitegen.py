@@ -23,7 +23,7 @@ ATTRIB = ("Data: AusTender contract notices, Department of Finance, "
 
 CSS = """
 :root{--bg:#0d1117;--panel:#161b22;--line:#26303d;--ink:#e6edf3;--mut:#9aa7b4;--dim:#6e7b8a;--brand:#3fb950;--brand2:#2f81f7;--warn:#d29922}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
 a{color:var(--brand2);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:1000px;margin:0 auto;padding:0 18px}
 header{border-bottom:1px solid var(--line);background:#0b0f14;position:sticky;top:0;z-index:5}
@@ -63,7 +63,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta property="og:type" content="website">
 <style>{css}</style></head><body>
 <header><div class="wrap"><div class="logo">Tender<span>Alarm</span></div>
-<nav><a href="{root}index.html">Latest</a><a href="{root}categories.html">Categories</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
+<nav><a href="{root}index.html">Latest</a><a href="{root}expiring.html">Expiring</a><a href="{root}categories.html">Categories</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
 </div></header>
 <main class="wrap">{body}</main>
 <a class="cta" style="max-width:1000px;margin:26px auto 0;width:auto;" href="https://teeterbot.gumroad.com/l/tender-bid-kit">
@@ -79,6 +79,8 @@ def esc(s):
 def money(v):
     if v is None:
         return "-"
+    if v >= 1_000_000_000:
+        return f"A${v/1_000_000_000:.1f}B"
     if v >= 1_000_000:
         return f"A${v/1_000_000:.2f}M"
     if v >= 1000:
@@ -111,28 +113,274 @@ def contract_item(c, root):
             f'<div>{"".join(bits)}</div></li>')
 
 
+MONTH = "%B %Y"
+
+
+def month_label(ym: str) -> str:
+    try:
+        return datetime.strptime(ym, "%Y-%m").strftime(MONTH)
+    except Exception:
+        return ym
+
+
+def fam_slug(name: str) -> str:
+    import re
+    s = (name or "").lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return re.sub(r"-+", "-", s) or "other"
+
+
+LOCAL_SLUGS: set[str] = set()
+
+
+def exp_item(c, root):
+    slug = (c["cn_id"] or c["ocid"]).replace("/", "-")
+    if slug in LOCAL_SLUGS:
+        link = f'<a class="t" href="{root}contracts/{esc(slug)}.html">{esc(c["title"])}</a>'
+    else:
+        link = (f'<a class="t" href="{esc(c["url"])}" target="_blank" rel="nofollow">'
+                f'{esc(c["title"])}</a>')
+    return (f'<li><div class="row">{link}<span class="val">{money(c["value"])}</span></div>'
+            f'<div class="meta">{esc(c["agency"])} &rarr; {esc(c["supplier"] or "supplier not published")}'
+            f' &middot; ends {d(c["end_date"])}</div></li>')
+
+
+def expiring_note(c, rel):
+    """Small panel on a contract page when the contract period has not ended yet."""
+    ed = c.get("end_date") or ""
+    if not ed:
+        return ""
+    try:
+        end = datetime.fromisoformat(ed.replace("Z", "+00:00")).date()
+    except Exception:
+        return ""
+    today = date.today()
+    days = (end - today).days
+    if days < 0 or days > 400:
+        return ""
+    ym = ed[:7]
+    month_link = (f'<a href="{rel}expiring/{ym}.html">See every contract expiring in {month_label(ym)}</a> &middot; '
+                  if (OUT / "expiring" / f"{ym}.html").exists() else "")
+    return (f'<div class="panel"><strong>This contract period ends {d(ed)}</strong> '
+            f'({days} days away). When a Commonwealth contract ends the buyer has to go back to market. '
+            f'{month_link}'
+            f'<a href="{rel}expiring.html">all expiring contracts</a>.</div>')
+
+
+def build_expiring(con):
+    """Pages for contracts whose period ends in the next 12 months."""
+    try:
+        rows = [dict(r) for r in con.execute(
+            "SELECT * FROM expiring WHERE end_date >= date('now') ORDER BY end_date")]
+    except sqlite3.OperationalError:
+        return [], {}, {}
+    if not rows:
+        return [], {}, {}
+    for r in rows:
+        r["ym"] = (r["end_date"] or "")[:7]
+        r["fam"] = fam_slug(r["category"])
+    by_ym = defaultdict(list)
+    by_fam = defaultdict(list)
+    by_ag = defaultdict(list)
+    mf = defaultdict(list)   # (ym, fam) -> rows
+    for r in rows:
+        by_ym[r["ym"]].append(r)
+        if r["category"]:
+            by_fam[(r["fam"], r["category"])].append(r)
+            mf[(r["ym"], r["fam"])].append(r)
+        if r["agency_slug"]:
+            by_ag[(r["agency_slug"], r["agency"])].append(r)
+    total_val = sum(x["value"] or 0 for x in rows)
+    fam_name = {fs: nm for (fs, nm) in by_fam}
+    contract_agency_slugs = {r[0] for r in con.execute("SELECT DISTINCT agency_slug FROM contracts")}
+    urls = []
+
+    # ---- hub
+    hub = [f'<h1>Australian Government contracts expiring in the next 12 months</h1>',
+           f'<p class="lead">{len(rows):,} Commonwealth contracts worth {money(total_val)} reach their '
+           f'end date between now and {month_label(sorted(by_ym)[-1])}. When a contract ends the buyer has to '
+           f'go back to market — these are the re-tenders that are coming.</p>']
+    hub.append('<h2>By month</h2><ul class="list">')
+    for ym in sorted(by_ym):
+        items = by_ym[ym]
+        v = sum(x["value"] or 0 for x in items)
+        hub.append(f'<li><div class="row"><a class="t" href="expiring/{ym}.html">Contracts expiring in '
+                   f'{month_label(ym)}</a><span class="val">{len(items):,}</span></div>'
+                   f'<div class="meta">{money(v)} of contract value ending</div></li>')
+    hub.append('</ul>')
+    hub.append('<h2>By category</h2><ul class="list">')
+    for (fs, nm), items in sorted(by_fam.items(), key=lambda t: -len(t[1])):
+        if len(items) < 10:
+            continue
+        hub.append(f'<li><div class="row"><a class="t" href="expiring/category/{fs}.html">{esc(nm)} — '
+                   f'contracts expiring</a><span class="val">{len(items):,}</span></div></li>')
+    hub.append('</ul>')
+    hub.append('<h2>By agency (largest first)</h2><ul class="list">')
+    for (sl, nm), items in sorted(by_ag.items(), key=lambda t: -len(t[1]))[:25]:
+        hub.append(f'<li><div class="row"><a class="t" href="expiring/agency/{esc(sl)}.html">{esc(nm)}</a>'
+                   f'<span class="val">{len(items):,}</span></div></li>')
+    hub.append('</ul>')
+    hub.append('<h2>Largest contracts expiring soon</h2><ul class="list">')
+    hub.append("".join(exp_item(c, "") for c in sorted(rows, key=lambda x: -(x["value"] or 0))[:25]))
+    hub.append('</ul>')
+    hub.append('<div class="panel"><h2>Why an expiring contract matters</h2>'
+               '<p>A contract that ends in the next 12 months is a procurement that has to be re-awarded — '
+               'usually six to eighteen months before the end date, because the buyer must run the process first. '
+               'Find the work you want, note who holds it today and when it runs out, and you know when to be '
+               'ready. Contracts already extended are less likely to move; contracts ending with no extension '
+               'are the opening.</p>'
+               '<p>Values and dates are as published on AusTender. A contract may have been extended since '
+               'this record was published.</p></div>')
+    write(OUT / "expiring.html",
+          f"Australian Government contracts expiring soon — {len(rows):,} ending in the next 12 months — {SITE}",
+          f"{len(rows):,} Australian Government contracts worth {money(total_val)} expire in the next 12 months, "
+          f"by month, category and agency.", "".join(hub), "", f"{BASE_URL}/expiring.html")
+    urls.append("/expiring.html")
+
+    # ---- month pages
+    for ym in sorted(by_ym):
+        items = by_ym[ym]
+        v = sum(x["value"] or 0 for x in items)
+        rel = "../"
+        body = [f'<h1>Government contracts expiring in {month_label(ym)}</h1>',
+                f'<p class="lead">{len(items):,} Commonwealth contracts worth {money(v)} end in '
+                f'{month_label(ym)}. Largest first.</p>']
+        fams = sorted({x["fam"] for x in items if x["category"]})
+        fam_rows = []
+        for fs in fams:
+            sub = mf.get((ym, fs), [])
+            if len(sub) >= 10:
+                nm = next((x["category"] for x in items if x["fam"] == fs), fs)
+                fam_rows.append((fs, nm, len(sub)))
+        if fam_rows:
+            body.append(f'<h2>By category</h2><ul class="list">')
+            for fs, nm, cnt in sorted(fam_rows, key=lambda t: -t[2]):
+                body.append(f'<li><div class="row"><a class="t" href="{ym}/{esc(fs)}.html">'
+                            f'{esc(nm)} contracts expiring in {month_label(ym)}</a>'
+                            f'<span class="val">{cnt}</span></div></li>')
+            body.append('</ul>')
+        body.append(f'<h2>Contracts ending in {month_label(ym)}</h2><ul class="list">')
+        body.append("".join(exp_item(c, rel) for c in sorted(items, key=lambda x: -(x["value"] or 0))[:100]))
+        body.append('</ul>')
+        if len(items) > 100:
+            body.append(f'<p class="meta">Showing the largest 100 of {len(items):,}. '
+                        f'<a href="../expiring.html">All months</a>.</p>')
+        write(OUT / "expiring" / f"{ym}.html",
+              f"Government contracts expiring in {month_label(ym)} — {len(items):,} ending — {SITE}",
+              f"{len(items):,} Australian Government contracts expire in {month_label(ym)}, "
+              f"worth {money(v)}. Largest first.", "".join(body), "../", f"{BASE_URL}/expiring/{ym}.html")
+        urls.append(f"/expiring/{ym}.html")
+
+    # ---- month x family
+    for (ym, fs), items in mf.items():
+        if len(items) < 10:
+            continue
+        nm = items[0]["category"]
+        v = sum(x["value"] or 0 for x in items)
+        body = (f'<h1>{esc(nm)} contracts expiring in {month_label(ym)}</h1>'
+                f'<p class="lead">{len(items):,} {esc(nm).lower()} contracts worth {money(v)} end in '
+                f'{month_label(ym)}.</p>'
+                f'<p class="meta"><a href="../{ym}.html">All contracts expiring in {month_label(ym)}</a> &middot; '
+                f'<a href="../category/{fs}.html">{esc(nm)} expiring — all months</a></p>'
+                f'<ul class="list">' + "".join(exp_item(c, "../../") for c in
+                                              sorted(items, key=lambda x: -(x["value"] or 0))[:100]) + '</ul>')
+        write(OUT / "expiring" / ym / f"{fs}.html",
+              f"{nm} contracts expiring in {month_label(ym)} — {SITE}",
+              f"{len(items):,} {nm.lower()} contracts worth {money(v)} expire in {month_label(ym)}.",
+              body, "../../", f"{BASE_URL}/expiring/{ym}/{fs}.html")
+        urls.append(f"/expiring/{ym}/{fs}.html")
+
+    # ---- family pages (all months)
+    for (fs, nm), items in by_fam.items():
+        if len(items) < 10:
+            continue
+        v = sum(x["value"] or 0 for x in items)
+        body = [f'<h1>{esc(nm)} contracts expiring in the next 12 months</h1>',
+                f'<p class="lead">{len(items):,} {esc(nm).lower()} contracts worth {money(v)} end in the next '
+                f'year. Biggest first.</p>']
+        bym = defaultdict(list)
+        for c in items:
+            bym[c["ym"]].append(c)
+        body.append('<h2>By month</h2><ul class="list">')
+        for ym in sorted(bym):
+            if (ym, fs) in mf and len(mf[(ym, fs)]) >= 10:
+                body.append(f'<li><div class="row"><a class="t" href="../{ym}/{fs}.html">'
+                            f'{esc(nm)} contracts expiring in {month_label(ym)}</a>'
+                            f'<span class="val">{len(bym[ym]):,}</span></div></li>')
+            else:
+                body.append(f'<li><div class="row"><span>{esc(nm)} contracts expiring in '
+                            f'{month_label(ym)}</span>'
+                            f'<span class="val">{len(bym[ym]):,}</span></div></li>')
+        body.append('</ul>')
+        body.append('<h2>Largest</h2><ul class="list">')
+        body.append("".join(exp_item(c, "../../") for c in sorted(items, key=lambda x: -(x["value"] or 0))[:100]))
+        body.append('</ul>')
+        write(OUT / "expiring" / "category" / f"{fs}.html",
+              f"{nm} contracts expiring — Australian Government — {SITE}",
+              f"{len(items):,} Australian Government contracts in {nm} expire in the next 12 months.",
+              "".join(body), "../../", f"{BASE_URL}/expiring/category/{fs}.html")
+        urls.append(f"/expiring/category/{fs}.html")
+
+    # ---- agency pages
+    for (sl, nm), items in by_ag.items():
+        if len(items) < 10:
+            continue
+        v = sum(x["value"] or 0 for x in items)
+        body = [f'<h1>{esc(nm)} — contracts expiring in the next 12 months</h1>',
+                f'<p class="lead">{len(items):,} {esc(nm)} contracts worth {money(v)} end in the next year. '
+                f'Biggest first.</p>']
+        if sl in contract_agency_slugs:
+            body.append(f'<p class="meta"><a href="../../agency/{esc(sl)}.html">All {esc(nm)} contracts '
+                        f'awarded</a></p>')
+        bym = defaultdict(list)
+        for c in items:
+            bym[c["ym"]].append(c)
+        body.append('<h2>By month</h2><ul class="list">')
+        for ym in sorted(bym):
+            body.append(f'<li><div class="row"><span>{month_label(ym)}</span>'
+                        f'<span class="val">{len(bym[ym]):,}</span></div></li>')
+        body.append('</ul><h2>Largest contracts ending</h2><ul class="list">')
+        body.append("".join(exp_item(c, "../../") for c in sorted(items, key=lambda x: -(x["value"] or 0))[:100]))
+        body.append('</ul>')
+        write(OUT / "expiring" / "agency" / f"{sl}.html",
+              f"{nm} contracts expiring — {len(items):,} ending in the next 12 months — {SITE}",
+              f"{len(items):,} {nm} contracts worth {money(v)} expire in the next 12 months.",
+              "".join(body), "../../", f"{BASE_URL}/expiring/agency/{sl}.html")
+        urls.append(f"/expiring/agency/{sl}.html")
+
+    return urls, by_ag, by_ym
+
+
 def main():
     con = sqlite3.connect(DB)
     con.row_factory = sqlite3.Row
     rows = [dict(r) for r in con.execute("SELECT * FROM contracts ORDER BY published DESC, value DESC")]
     for r in rows:
         r["slug"] = (r["cn_id"] or r["ocid"]).replace("/", "-")
+    global LOCAL_SLUGS
+    LOCAL_SLUGS = {r["slug"] for r in rows}
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
+
+    # ---- expiring-soon pages (also gives agency pages their cross-link counts)
+    exp_urls, exp_by_ag, exp_by_ym = build_expiring(con)
 
     # ---- index (paginated)
     per = 40
     pages = max(1, (len(rows) + per - 1) // per)
     for p in range(pages):
         chunk = rows[p * per:(p + 1) * per]
-        items = "".join(contract_item(c, "../") for c in chunk)
+        items = "".join(contract_item(c, "") for c in chunk)
         body = (f'<h1>Australian Government contracts, awarded</h1>'
                 f'<p class="lead">Every contract notice published by the Commonwealth, newest first — '
                 f'{len(rows):,} contracts in the database. Who bought what, from whom, for how much.</p>'
-                f'<input class="search" id="q" placeholder="Search agency, supplier, title or category...">'
+                + ('<p class="panel">Work that is about to come back to market: '
+                   '<a href="expiring.html">Australian Government contracts expiring in the next 12 months</a> '
+                   '&mdash; by month, category and agency.</p>' if p == 0 else '')
+                + f'<input class="search" id="q" placeholder="Search agency, supplier, title or category...">'
                 f'<ul class="list" id="list">{items}</ul>'
-                f'<div class="pager">' + (f'<a href="page-{p}.html">Previous</a>' if p else '') +
+                f'<div class="pager">' + (f'<a href="{"index.html" if p == 1 else f"page-{p}.html"}">Previous</a>' if p else '') +
                 (f'<a href="page-{p+2}.html">Next</a>' if p + 1 < pages else '') + '</div>'
                 f'<script src="search.js"></script>')
         name = "index.html" if p == 0 else f"page-{p+1}.html"
@@ -160,7 +408,8 @@ def main():
         body = (f'<h1>{esc(c["title"])}</h1>'
                 f'<p class="lead">{esc(c["description"]) or "Contract notice published on AusTender."}</p>'
                 f'<div class="panel"><table class="kv">{table}</table></div>'
-                f'<p class="meta">Figures are as published by the procuring entity. '
+                + expiring_note(c, rel)
+                + f'<p class="meta">Figures are as published by the procuring entity. '
                 f'<a href="{rel}index.html">Back to the latest contracts</a>.</p>')
         write(OUT / "contracts" / f'{c["slug"]}.html', f'{c["title"]} — {c["agency"]} — {money(c["value"])}',
               f'Australian Government contract: {c["agency"]} awarded {c["title"]} to {c["supplier"] or "a supplier"} for {money(c["value"])}.',
@@ -184,6 +433,9 @@ def main():
         top = sorted(sup.items(), key=lambda t: -t[1])[:8]
         body = (f'<h1>{esc(name)} — contracts awarded</h1>'
                 f'<p class="lead">{len(items)} contract notices worth {money(tot)} published on AusTender.</p>'
+                + (f'<p class="panel"><a href="../expiring/agency/{esc(slug)}.html">'
+                   f'{esc(name)} contracts expiring in the next 12 months &rarr;</a></p>'
+                   if (slug, name) in exp_by_ag and len(exp_by_ag[(slug, name)]) >= 10 else '')
                 + (('<h2>Largest suppliers</h2><ul class="list">' + "".join(
                     f'<li><div class="row"><a class="t" href="../supplier/{esc(slug_of.get(k, ""))}.html">{esc(k)}</a><span class="val">{money(v)}</span></div></li>'
                     for k, v in top) + '</ul>') if top else '')
@@ -234,6 +486,8 @@ they buy it from. If you are a supplier, this is your public record.</p></div>
 <h2>Where the data comes from</h2>
 <p>AusTender's Open Contracting Data Standard API (api.tenders.gov.au), published by the Department of Finance under
 CC-BY 3.0 AU. Records are shown as published; mistakes in the source are mistakes here.</p>
+<p>Two views are published: contracts awarded (by publication date) and contracts expiring in the next twelve months
+(by contract end date), so you can see both what an agency buys and when that work has to be re-awarded.</p>
 <p>Tender Alarm is independent and not affiliated with the Australian Government.</p>
 <h2>Alerts</h2>
 <p>Paid daily email alerts — new tenders matched to your trade, state and keywords — are coming. Until then, the
@@ -266,6 +520,7 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     urls += [f"/supplier/{s}.html" for (s, _) in su]
     urls += [f"/category/{s}.html" for (s, _) in ca]
     urls += [f"/page-{i}.html" for i in range(2, pages + 1)]
+    urls += exp_urls
     today = date.today().isoformat()
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls:
