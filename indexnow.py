@@ -26,9 +26,9 @@ def main():
     if "--limit" in sys.argv:
         u = u[: int(sys.argv[sys.argv.index("--limit") + 1])]
     body = json.dumps({"host": "caseone115.github.io", "key": KEY,
-                       "keyLocation": f"{BASE}/{KEY}.txt", "urlList": u[:10000]}).encode()
+                       "keyLocation": f"https://caseone115.github.io/{KEY}.txt", "urlList": u[:10000]}).encode()
     req = urllib.request.Request("https://api.indexnow.org/indexnow", data=body,
-                                 headers={"Content-Type": "application/json; charset=utf-8"})
+                                 headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": "TenderAlarm/1.0 (+https://caseone115.github.io/tender-alarm/)"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             print("IndexNow:", r.status, len(u), "urls")

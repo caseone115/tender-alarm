@@ -11,6 +11,7 @@ import html, json, shutil, sqlite3
 from collections import defaultdict
 from datetime import datetime, date
 from pathlib import Path
+import guides as guide_module
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "data" / "tenders.db"
@@ -62,9 +63,11 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta property="og:type" content="website">
 <style>{css}</style></head><body>
 <header><div class="wrap"><div class="logo">Tender<span>Alarm</span></div>
-<nav><a href="{root}index.html">Latest</a><a href="{root}categories.html">Categories</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}about.html">About</a></nav>
+<nav><a href="{root}index.html">Latest</a><a href="{root}categories.html">Categories</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
 </div></header>
 <main class="wrap">{body}</main>
+<a class="cta" style="max-width:1000px;margin:26px auto 0;width:auto;" href="https://teeterbot.gumroad.com/l/tender-bid-kit">
+<strong>Bidding for one of these?</strong> The Government Tender Bid Kit — the plain-English guide, the bid/no-bid scorer, a response outline in the order panels expect, and the compliance checklist. <strong>A$39</strong> &rarr;</a>
 <footer><div>{attrib}</div></footer>
 </body></html>"""
 
@@ -244,8 +247,20 @@ if(q&&list){const items=[...list.querySelectorAll('li')];
 q.addEventListener('input',()=>{const v=q.value.toLowerCase().trim();
 for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includes(v))?'':'none';}});}
 """)
+    # ---- guides
+    for path, title, desc in guide_module.GUIDES:
+        body = guide_module.SHELL.format(title=esc(title), desc=esc(desc), body=guide_module.BODIES[path])
+        out = OUT / path
+        write(out, f"{title} — {SITE}", desc, body, "../", f"{BASE_URL}/{path}")
+    (OUT / "guides").mkdir(exist_ok=True)
+    write(OUT / "guides" / "index.html", f"Guides — {SITE}", "Practical guides to finding and winning Australian Government work.",
+          '<h1>Guides</h1><p class="lead">How government buying works, and how to use the public record to aim.</p><ul class="list">' +
+          "".join(f'<li><a class="t" href="{p.split("/")[-1]}">{esc(t)}</a><div class="meta">{esc(d)}</div></li>'
+                  for p, t, d in guide_module.GUIDES) + '</ul>', "../", f"{BASE_URL}/guides/")
+
     # ---- sitemap + robots
-    urls = ["/"] + ["/about.html", "/agencies.html", "/suppliers.html", "/categories.html"]
+    urls = ["/"] + ["/about.html", "/agencies.html", "/suppliers.html", "/categories.html", "/guides/"]
+    urls += ["/" + p for p, _, _ in guide_module.GUIDES]
     urls += [f"/contracts/{c['slug']}.html" for c in rows]
     urls += [f"/agency/{s}.html" for (s, _) in ag]
     urls += [f"/supplier/{s}.html" for (s, _) in su]

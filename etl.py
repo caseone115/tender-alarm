@@ -47,6 +47,12 @@ def fetch_window(start_iso: str, end_iso: str) -> list[dict]:
             with urllib.request.urlopen(req, timeout=90, context=CTX) as r:
                 data = json.load(r)
             return data.get("releases", [])
+        except urllib.error.HTTPError as e:
+            if e.code == 400:
+                print(f"  {start_iso}: 400 from the API, skipping", file=sys.stderr)
+                return []
+            print(f"  retry {start_iso} ({attempt+1}): {e}", file=sys.stderr)
+            time.sleep(3 * (attempt + 1))
         except Exception as e:  # noqa
             print(f"  retry {start_iso} ({attempt+1}): {e}", file=sys.stderr)
             time.sleep(3 * (attempt + 1))
@@ -62,16 +68,9 @@ def fetch(day: date, start_iso: str | None = None, end_iso: str | None = None) -
         start_iso = f"{day.isoformat()}T00:00:00Z"
     if end_iso is None:
         end_iso = f"{(day + timedelta(days=1)).isoformat()}T00:00:00Z"
-    rels = fetch_window(start_iso, end_iso)
-    if len(rels) < PAGE_CAP:
-        return rels
-    a = datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
-    b = datetime.fromisoformat(end_iso.replace("Z", "+00:00"))
-    if (b - a) <= timedelta(hours=1):
-        return rels
-    mid = a + (b - a) / 2
-    mid_iso = mid.strftime("%Y-%m-%dT%H:%M:%SZ")
-    return fetch(day, start_iso, mid_iso) + fetch(day, mid_iso, end_iso)
+    # The API caps at 100 records per day and rejects sub-day windows, so a
+    # 100-record day is the most that endpoint will give us.
+    return fetch_window(start_iso, end_iso)
 
 
 def slug(s: str) -> str:
