@@ -12,6 +12,7 @@ from collections import defaultdict, Counter
 from datetime import datetime, date
 from pathlib import Path
 import guides as guide_module
+import unspsc
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "data" / "tenders.db"
@@ -19,7 +20,8 @@ OUT = ROOT / "docs"
 SITE = "Tender Alarm"
 BASE_URL = "https://caseone115.github.io/tender-alarm"
 ATTRIB = ("Data: AusTender contract notices, Department of Finance, "
-          "CC-BY 3.0 AU. Not affiliated with the Australian Government.")
+          "CC-BY 3.0 AU. Category names: UNSPSC&reg; codes (UNDP). "
+          "Not affiliated with the Australian Government.")
 
 CSS = """
 :root{--bg:#0d1117;--panel:#161b22;--line:#26303d;--ink:#e6edf3;--mut:#9aa7b4;--dim:#6e7b8a;--brand:#3fb950;--brand2:#2f81f7;--warn:#d29922}
@@ -183,6 +185,7 @@ def build_expiring(con):
     if not rows:
         return [], {}, {}
     for r in rows:
+        r["category"] = unspsc.name_for(r.get("category_code"), r.get("category"))
         r["ym"] = (r["end_date"] or "")[:7]
         r["fam"] = fam_slug(r["category"])
     by_ym = defaultdict(list)
@@ -215,12 +218,14 @@ def build_expiring(con):
                    f'<div class="meta">{money(v)} of contract value ending</div></li>')
     hub.append('</ul>')
     hub.append('<h2>By category</h2><ul class="list">')
-    for (fs, nm), items in sorted(by_fam.items(), key=lambda t: -len(t[1])):
-        if len(items) < 10:
-            continue
+    fams_all = sorted([(fs, nm, it) for (fs, nm), it in by_fam.items() if len(it) >= 10],
+                      key=lambda t: -len(t[2]))
+    for fs, nm, items in fams_all[:25]:
         hub.append(f'<li><div class="row"><a class="t" href="expiring/category/{fs}.html">{esc(nm)} — '
                    f'contracts expiring</a><span class="val">{len(items):,}</span></div></li>')
     hub.append('</ul>')
+    hub.append(f'<p class="meta"><a href="expiring/categories.html">All {len(fams_all)} categories of '
+               f'contract expiring</a></p>')
     hub.append('<h2>By agency (largest first)</h2><ul class="list">')
     for (sl, nm), items in sorted(by_ag.items(), key=lambda t: -len(t[1]))[:25]:
         hub.append(f'<li><div class="row"><a class="t" href="expiring/agency/{esc(sl)}.html">{esc(nm)}</a>'
@@ -328,6 +333,24 @@ def build_expiring(con):
               "".join(body), "../../", f"{BASE_URL}/expiring/category/{fs}.html")
         urls.append(f"/expiring/category/{fs}.html")
 
+    # ---- index of every category that has contracts expiring
+    idx_body = [f'<h1>Contracts expiring by category</h1>',
+                f'<p class="lead">{len(rows):,} Commonwealth contracts worth {money(total_val)} reach their end '
+                f'date in the next 12 months. {len(fams_all)} UNSPSC categories, largest first — each one a '
+                f're-tender that has to go back to market.</p><ul class="list">']
+    for fs, nm, items in fams_all:
+        v = sum(x["value"] or 0 for x in items)
+        idx_body.append(f'<li><div class="row"><a class="t" href="category/{fs}.html">{esc(nm)}</a>'
+                        f'<span class="val">{len(items):,}</span></div>'
+                        f'<div class="meta">{money(v)} of contract value ending in the next 12 months</div></li>')
+    idx_body.append('</ul><p class="meta"><a href="../expiring.html">All contracts expiring in the next '
+                    '12 months</a></p>')
+    write(OUT / "expiring" / "categories.html",
+          f"Contracts expiring by category — {len(fams_all)} categories — {SITE}",
+          f"Australian Government contracts ending in the next 12 months, by UNSPSC category: {len(rows):,} "
+          f"contracts worth {money(total_val)}.", "".join(idx_body), "../", f"{BASE_URL}/expiring/categories.html")
+    urls.append("/expiring/categories.html")
+
     # ---- agency pages
     for (sl, nm), items in by_ag.items():
         if len(items) < 10:
@@ -364,6 +387,7 @@ def main():
     rows = [dict(r) for r in con.execute("SELECT * FROM contracts ORDER BY published DESC, value DESC")]
     for r in rows:
         r["slug"] = (r["cn_id"] or r["ocid"]).replace("/", "-")
+        r["category"] = unspsc.name_for(r.get("category_code"), r.get("category"))
     global LOCAL_SLUGS
     LOCAL_SLUGS = {r["slug"] for r in rows}
 
@@ -406,7 +430,8 @@ def main():
                 f'<script src="search.js"></script>')
         name = "index.html" if p == 0 else f"page-{p+1}.html"
         write(OUT / name, f"{SITE} — Australian Government contract awards" + (f" (page {p+1})" if p else ""),
-              "Searchable list of Australian Government contract awards from AusTender: agency, supplier, value and date.",
+              "Searchable list of Australian Government contract awards from AusTender: agency, supplier, value and date."
+              + (f" Page {p+1} of {pages}." if p else ""),
               body, "", f"{BASE_URL}/" if p == 0 else f"{BASE_URL}/{name}")
 
     # ---- per contract
@@ -432,6 +457,23 @@ def main():
         else:
             suffix = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
         return f"{n}{suffix}"
+
+    # Page titles: title + agency + value repeats whenever the same scope and
+    # value recur inside one agency (e.g. 295 Defence notices titled CRN01/2026
+    # at A$0), and duplicate <title> tags compete with each other in search.
+    # Where a title repeats, add the supplier, then the notice ID, so every one
+    # of the 54,613 pages has its own title.
+    base_title = {c["slug"]: f'{c["title"]} — {c["agency"]} — {money(c["value"])}' for c in rows}
+    cnt1 = Counter(base_title.values())
+    with_supplier = {c["slug"]: (base_title[c["slug"]] if cnt1[base_title[c["slug"]]] == 1
+                                 else f'{base_title[c["slug"]]} — {c["supplier"] or c["cn_id"]}')
+                     for c in rows}
+    cnt2 = Counter(with_supplier.values())
+    page_title = {s: (t if cnt2[t] == 1 else f'{t} — {s}') for s, t in with_supplier.items()}
+    base_desc = {c["slug"]: f'Australian Government contract: {c["agency"]} awarded {c["title"]} to '
+                            f'{c["supplier"] or "a supplier"} for {money(c["value"])}.' for c in rows}
+    cntd = Counter(base_desc.values())
+    page_desc = {s: (t if cntd[t] == 1 else t[:-1] + f' Contract notice {s}.') for s, t in base_desc.items()}
 
     for c in rows:
         rel = "../"
@@ -495,8 +537,8 @@ def main():
                 + more
                 + f'<p class="meta">Figures are as published by the procuring entity. '
                 f'<a href="{rel}index.html">Back to the latest contracts</a>.</p>')
-        write(OUT / "contracts" / f'{c["slug"]}.html', f'{c["title"]} — {c["agency"]} — {money(c["value"])}',
-              f'Australian Government contract: {c["agency"]} awarded {c["title"]} to {c["supplier"] or "a supplier"} for {money(c["value"])}.',
+        write(OUT / "contracts" / f'{c["slug"]}.html', page_title[c["slug"]],
+              page_desc[c["slug"]],
               body, rel, f"{BASE_URL}/contracts/{c['slug']}.html")
 
     # ---- aggregations
@@ -548,7 +590,8 @@ def main():
                          + '</div>')
             write(OUT / "agency" / fn,
                   f"{name} contracts awarded" + (f" (page {p+1})" if p else "") + f" — {SITE}",
-                  f"Contract notices published by {name}: {len(items)} contracts, {money(tot)} total value.",
+                  f"Contract notices published by {name}: {len(items)} contracts, {money(tot)} total value."
+                  + (f" Page {p+1} of {npages}." if npages > 1 and p else ""),
                   body, "../", f"{BASE_URL}/agency/{fn}")
             if p:
                 extra_urls.append(f"/agency/{fn}")
@@ -567,13 +610,23 @@ def main():
               f"{name} has {len(items)} Australian Government contract awards worth {money(tot)}.", body, "../",
               f"{BASE_URL}/supplier/{slug}.html")
 
+    # A retired UNSPSC code can resolve to the same parent title as another
+    # code (81111000 falls back to "Computer services", which is also
+    # 81110000's own title). Two pages with one title compete with each other,
+    # so the colliding one carries its code.
+    cat_name_count = Counter(nm for (_cd, nm) in ca)
+
+    def cat_disp(code: str, nm):
+        return f"{nm} (UNSPSC {code})" if cat_name_count[nm] > 1 else nm
+
     for (code, name), items in ca.items():
         tot = sum(x["value"] or 0 for x in items)
         npages = max(1, (len(items) + PER_CA - 1) // PER_CA)
+        disp = cat_disp(code, name)
         for p in range(npages):
             chunk = items[p * PER_CA:(p + 1) * PER_CA]
             fn = f"{code}.html" if p == 0 else f"{code}-{p+1}.html"
-            body = (f'<h1>{esc(name)} — government contracts awarded'
+            body = (f'<h1>{esc(disp)} — government contracts awarded'
                     + (f' (page {p+1} of {npages})' if npages > 1 and p else '') + '</h1>'
                     f'<p class="lead">{len(items):,} contracts, {money(tot)} total, newest first.</p>'
                     f'<ul class="list">' + "".join(contract_item(c, "../") for c in chunk) + '</ul>')
@@ -584,8 +637,9 @@ def main():
                          + (f'<a href="{code}-{p+2}.html">Next</a>' if p + 1 < npages else '')
                          + '</div>')
             write(OUT / "category" / fn,
-                  f"{name} contracts" + (f" (page {p+1})" if p else "") + f" — Australian Government — {SITE}",
-                  f"{len(items)} Australian Government contracts in {name}, {money(tot)} total.", body, "../",
+                  f"{disp} contracts" + (f" (page {p+1})" if p else "") + f" — Australian Government — {SITE}",
+                  f"{len(items)} Australian Government contracts in {disp}, {money(tot)} total."
+                  + (f" Page {p+1} of {npages}." if npages > 1 and p else ""), body, "../",
                   f"{BASE_URL}/category/{fn}")
             if p:
                 extra_urls.append(f"/category/{fn}")
@@ -603,7 +657,7 @@ def main():
                sorted([(s, Counter(x["supplier"] for x in v).most_common(1)[0][0], len(v))
                        for s, v in su.items() if s in SUP_KEEP], key=lambda t: -t[2]), "supplier", "suppliers.html")
     index_page("Categories", "Contract notices by UNSPSC category.",
-               sorted([(s, n, len(v)) for (s, n), v in ca.items()], key=lambda t: -t[2]), "category", "categories.html")
+               sorted([(s, cat_disp(s, n), len(v)) for (s, n), v in ca.items()], key=lambda t: -t[2]), "category", "categories.html")
 
     # ---- about
     body = ("""<h1>About Tender Alarm</h1>
@@ -615,6 +669,8 @@ they buy it from. If you are a supplier, this is your public record.</p></div>
 <h2>Where the data comes from</h2>
 <p>AusTender's Open Contracting Data Standard API (api.tenders.gov.au), published by the Department of Finance under
 CC-BY 3.0 AU. Records are shown as published; mistakes in the source are mistakes here.</p>
+<p>Category names are the UNSPSC&reg; titles for the eight-digit code AusTender attaches to each notice
+(UNSPSC is a registered trademark of the United Nations Development Programme).</p>
 <p>Two views are published: contracts awarded (by publication date) and contracts expiring in the next twelve months
 (by contract end date), so you can see both what an agency buys and when that work has to be re-awarded.</p>
 <p>Tender Alarm is independent and not affiliated with the Australian Government.</p>

@@ -148,7 +148,7 @@ you are looking at is not the real deadline.</li>
 bought in completely different ways. Small values often go to limited tenders and standing offers; large ones
 attract a full open process with a long lead time.</li>
 <li><strong>Look at the buyer's other contracts in your category.</strong> <a href="../expiring.html">The expiring
-lists</a> grouped by <a href="../expiring/category/information-technology.html">category</a> and by
+lists</a> grouped by <a href="../expiring/categories.html">category</a> and by
 <a href="../expiring/agency/department-of-defence.html">agency</a> show what is coming out of contract at the same
 buyer at the same time — which is how a single approach to market becomes a multi-year arrangement.</li>
 </ul>

@@ -11,7 +11,9 @@ the AusTender Open Contracting Data Standard API and published as a static site.
 - Contracts **expiring in the next 12 months** (`/expiring.html`) — the re-tenders
   coming, by month, category and agency.
 - Hubs for every agency, supplier and category, and guides on working government
-  tenders.
+  tenders. Category names are the UNSPSC titles for the eight-digit code on each
+  notice, so 80120000 reads "Legal services", not "Management and business
+  professionals".
 
 ## Files
 
@@ -20,6 +22,8 @@ the AusTender Open Contracting Data Standard API and published as a static site.
   (`findByDates/contractEnd`, follows `links.next` cursor pagination) into the
   `expiring` table of the same database
 - `sitegen.py` — renders `docs/` (the published site) from the database
+- `unspsc.py` — UNSPSC code → title lookup (`data/unspsc_titles.tsv.gz`, all
+  158,463 codes); `python3 unspsc.py <official xlsx>` rebuilds the list
 - `indexnow.py` — submits URLs to IndexNow (`--prefix /expiring` for one section)
 - `checklinks.py` — verifies every internal link in `docs/`
 
