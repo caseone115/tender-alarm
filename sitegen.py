@@ -88,7 +88,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <footer><div>{attrib}</div></footer>
 <script>(function(){{var A='https://abacus.jasoncameron.dev/hit/tender-alarm-2026/';
 function p(k){{try{{fetch(A+k,{{mode:'no-cors',keepalive:true}}).catch(function(){{}})}}catch(e){{}}}}
-try{{if(/^\\/(tender-alarm\\/)?(index\\.html|expiring\\.html|calendar\\.html|guides\\/.*)?$/.test(location.pathname)&&!sessionStorage.getItem('ta')){{sessionStorage.setItem('ta','1');p('hub-view')}}}}catch(e){{}}
+try{{if(/^\\/(tender-alarm\\/)?(index\\.html|expiring\\.html|guides\\/.*)?$/.test(location.pathname)&&!sessionStorage.getItem('ta')){{sessionStorage.setItem('ta','1');p('hub-view')}}}}catch(e){{}}
 }})()</script>
 </body></html>"""
 
@@ -757,7 +757,7 @@ for(const it of items){it.style.display=(!v||it.textContent.toLowerCase().includ
     # (index, guides, agencies, categories, expiring) sit in one small file a
     # crawler can take in whole, the supplier pages in another, and the 54k
     # notice pages in 45,000-URL chunks. A sitemap holds at most 50,000 URLs.
-    hub_urls = ["/"] + ["/about.html", "/calendar.html", "/agencies.html", "/suppliers.html",
+    hub_urls = ["/"] + ["/about.html", "/agencies.html", "/suppliers.html",
                         "/categories.html", "/guides/"]
     hub_urls += ["/" + p for p, _, _ in guide_module.GUIDES]
     hub_urls += [f"/agency/{s}.html" for (s, _) in ag]
