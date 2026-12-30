@@ -339,7 +339,7 @@ def build_expiring(con):
                 f'{month_label(ym)}.</p>'
                 f'<p class="meta"><a href="../{ym}.html">All contracts expiring in {month_label(ym)}</a> &middot; '
                 f'<a href="../category/{fs}.html">{esc(nm)} expiring — all months</a></p>'
-                + BAND +
+                + BAND + trades_module.category_panel(nm, "../../") +
                 f'<ul class="list">' + "".join(exp_item(c, "../../") for c in
                                               sorted(items, key=lambda x: -(x["value"] or 0))[:100]) + '</ul>')
         write(OUT / "expiring" / ym / f"{fs}.html",
@@ -355,7 +355,7 @@ def build_expiring(con):
         v = sum(x["value"] or 0 for x in items)
         body = [f'<h1>{esc(nm)} contracts expiring in the next 12 months</h1>',
                 f'<p class="lead">{len(items):,} {esc(nm).lower()} contracts worth {money(v)} end in the next '
-                f'year. Biggest first.</p>', BAND]
+                f'year. Biggest first.</p>', BAND + trades_module.category_panel(nm, "../../")]
         bym = defaultdict(list)
         for c in items:
             bym[c["ym"]].append(c)

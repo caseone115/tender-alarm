@@ -201,6 +201,21 @@ TRADES = [
       intro="Bulk mail, transcribing, document storage and library services are bought by agencies with records to "
             "move, keep or hand over. Mail houses and records-storage firms hold these contracts for years, and "
             "the award record shows which agency holds which."),
+ dict(slug="marine-vessels", name="marine and boat building", label="Marine & boatbuilders",
+      match=r"\bmarine\b|\bboats?\b|vessel|maritime|shipbuild|subsea|barge|ferry|harbour|naval",
+      exclude=r"military|weapon|aircraft|defence|defense",
+      intro="Vessels, marine craft, ferries, barges and marine systems are bought by agencies that work on the "
+            "water: defence and border patrol, emergency services, research, ports and training. Build, refit "
+            "and survey work is awarded to a small field of Australian yards and specialist suppliers, and the "
+            "award record names them."),
+ dict(slug="telecommunications", name="telecommunications", label="Telco & comms suppliers",
+      match=r"telecommunication|communications device|network equipment|mobile phone|telephone service|"
+            r"data voice",
+      exclude=r"components for information technology",
+      intro="Communications devices, network equipment, mobile phones, telephone and media services are bought "
+            "by every agency that runs a network: radios, handsets, PABX and unified comms, cabling and carriage. "
+            "Much of it runs through whole-of-government panels and standing offers, so the award record shows "
+            "who holds the place and when it is next refreshed."),
  dict(slug="research-evaluation", name="research and evaluation", label="Researchers & evaluators",
       match=r"research programs|research and experimentation|\bstatistics?\b|market research|"
             r"economic or financial evaluation",
