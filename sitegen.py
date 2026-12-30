@@ -24,29 +24,8 @@ ATTRIB = ("Data: AusTender contract notices, Department of Finance, "
           "CC-BY 3.0 AU. Category names: UNSPSC&reg; codes (UNDP). "
           "Not affiliated with the Australian Government.")
 
-# Above-the-fold offer for the hub pages. The footer band on every page is
-# below 40-70 rows of list, so on a phone the first screen carried no offer at
-# all; this puts the product and the free PDF where a visitor lands.
-BAND = ('<div class="band">'
-        '<a class="b1" href="https://teeterbot.gumroad.com/l/tender-bid-kit">'
-        '<strong>Government Tender Bid Kit &mdash; A$39</strong>'
-        '<span>Bidding for one of these? The plain-English guide, the bid/no-bid scorer, '
-        'a response outline in the order panels expect and the compliance checklist &rarr;</span></a>'
-        '<a class="b2" href="https://teeterbot.gumroad.com/l/retender-calendar">'
-        'Free: Re-tender Calendar (PDF)</a>'
-        '</div>')
-
-# A shorter band for the ~55k contract notice pages: most of them are reached
-# from a search on the agency, the supplier or the notice itself, so the offer
-# has to be on the first screen instead of below the facts table.
-CONTRACT_BAND = ('<div class="band">'
-                 '<a class="b1" href="https://teeterbot.gumroad.com/l/tender-bid-kit">'
-                 '<strong>Bidding for government work? Tender Bid Kit &mdash; A$39</strong>'
-                 '<span>The plain-English guide, the bid/no-bid scorer, a response outline and the '
-                 'compliance checklist &rarr;</span></a>'
-                 '<a class="b2" href="https://teeterbot.gumroad.com/l/retender-calendar">'
-                 'Free: Re-tender Calendar (PDF)</a>'
-                 '</div>')
+BAND = ""
+CONTRACT_BAND = ""
 
 # True only when an open-tender list has been captured: the header link to the
 # /tenders section must never point at a page that was not built.
@@ -103,21 +82,13 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="{root}style.css"></head><body>
 <header><div class="wrap"><div class="logo">Tender<span>Alarm</span></div>
-<nav><a href="{root}index.html">Latest</a>{navtenders}<a href="{root}expiring.html">Expiring</a><a href="{root}calendar.html">Free PDF</a><a href="{root}categories.html">Categories</a><a href="{root}trades.html">Trades</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
+<nav><a href="{root}index.html">Latest</a>{navtenders}<a href="{root}expiring.html">Expiring</a><a href="{root}categories.html">Categories</a><a href="{root}trades.html">Trades</a><a href="{root}agencies.html">Agencies</a><a href="{root}suppliers.html">Suppliers</a><a href="{root}guides/index.html">Guides</a><a href="{root}about.html">About</a></nav>
 </div></header>
 <main class="wrap">{body}</main>
-<div style="max-width:1000px;margin:26px auto 0;padding:0 18px">
-<a class="cta free" href="https://teeterbot.gumroad.com/l/retender-calendar">
-<strong>Free PDF:</strong> The Re-tender Calendar &mdash; the 150 largest government contracts ending in the next 90 days, with the agency, the scope and the incumbent supplier. No cost, instant download &rarr;</a>
-<a class="cta" href="https://teeterbot.gumroad.com/l/tender-bid-kit">
-<strong>Bidding for one of these?</strong> The Government Tender Bid Kit — the plain-English guide, the bid/no-bid scorer, a response outline in the order panels expect, and the compliance checklist. <strong>A$39</strong> &rarr;</a>
-</div>
 <footer><div>{attrib}</div></footer>
 <script>(function(){{var A='https://abacus.jasoncameron.dev/hit/tender-alarm-2026/';
 function p(k){{try{{fetch(A+k,{{mode:'no-cors',keepalive:true}}).catch(function(){{}})}}catch(e){{}}}}
 try{{if(/^\\/(tender-alarm\\/)?(index\\.html|expiring\\.html|calendar\\.html|guides\\/.*)?$/.test(location.pathname)&&!sessionStorage.getItem('ta')){{sessionStorage.setItem('ta','1');p('hub-view')}}}}catch(e){{}}
-document.addEventListener('click',function(e){{var a=e.target&&e.target.closest?e.target.closest('a[href*="gumroad.com"]'):null;
-if(a){{p(a.href.indexOf('tender-bid-kit')>-1?'buy-click':'calendar-click')}}}},true);
 }})()</script>
 </body></html>"""
 
@@ -740,45 +711,14 @@ CC-BY 3.0 AU. Records are shown as published; mistakes in the source are mistake
 (by contract end date), so you can see both what an agency buys and when that work has to be re-awarded.</p>
 <p>Tender Alarm is independent and not affiliated with the Australian Government.</p>
 <h2>Cookies and counting</h2>
-<p>No cookies, no advertising, no personal data. Two anonymous things are counted with a free hit
-counter: whether a hub page was opened, and whether a Gumroad button was clicked (so the numbers
-can be checked against the store). Nothing about you is stored or passed on.</p>
-<h2>Alerts</h2>
-<p>Start with the <a href="calendar.html">free Re-tender Calendar</a> — the largest contracts ending in the next
-90 days, as a PDF. Paid daily email alerts (new tenders matched to your trade, state and keywords) are coming.
-Until then, the contract list is free and unlimited.</p>\n<script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"Australian Government contract awards (AusTender OCDS)","description":"Australian Government contract notices published on AusTender in 2026: agency, supplier, value, category, dates, contract period and procurement method, with a page for every notice, agency, supplier, category and contract expiring in the next 12 months.","url":"https://caseone115.github.io/tender-alarm/about.html","license":"https://creativecommons.org/licenses/by/3.0/au/","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Tender Alarm","url":"https://caseone115.github.io/tender-alarm/"},"isBasedOn":"https://api.tenders.gov.au/ocds/","spatialCoverage":{"@type":"Country","name":"Australia"},"temporalCoverage":"2026-01-01/2026-12-31","keywords":["AusTender","government tenders","Australian Government contracts","procurement","contract awards"],"distribution":[{"@type":"DataDownload","encodingFormat":"application/xml","contentUrl":"https://caseone115.github.io/tender-alarm/sitemap.xml"}]}</script>""")
+<p>No cookies, no advertising, no personal data, no accounts. One anonymous thing is counted with a free hit
+counter: whether a hub page was opened. Nothing about you is stored or passed on.</p>
+<h2>What it costs</h2>
+<p>Nothing. The whole list is free and unlimited — every contract awarded, every agency, every supplier,
+every category and every contract expiring in the next twelve months.</p>\n<script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"Australian Government contract awards (AusTender OCDS)","description":"Australian Government contract notices published on AusTender in 2026: agency, supplier, value, category, dates, contract period and procurement method, with a page for every notice, agency, supplier, category and contract expiring in the next 12 months.","url":"https://caseone115.github.io/tender-alarm/about.html","license":"https://creativecommons.org/licenses/by/3.0/au/","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Tender Alarm","url":"https://caseone115.github.io/tender-alarm/"},"isBasedOn":"https://api.tenders.gov.au/ocds/","spatialCoverage":{"@type":"Country","name":"Australia"},"temporalCoverage":"2026-01-01/2026-12-31","keywords":["AusTender","government tenders","Australian Government contracts","procurement","contract awards"],"distribution":[{"@type":"DataDownload","encodingFormat":"application/xml","contentUrl":"https://caseone115.github.io/tender-alarm/sitemap.xml"}]}</script>""")
     write(OUT / "about.html", f"About — {SITE}", "How Tender Alarm collects AusTender contract data, and its licence.", body, "", f"{BASE_URL}/about.html")
 
-    # ---- free calendar landing page (lead magnet)
-    try:
-        q90 = con.execute(
-            "SELECT COUNT(*), COALESCE(SUM(value),0) FROM expiring "
-            "WHERE end_date >= date('now') AND end_date <= date('now','+90 days')").fetchone()
-    except sqlite3.OperationalError:
-        q90 = (0, 0)
-    n90, v90 = q90[0], q90[1]
-    body = (f'<h1>Free: the Re-tender Calendar</h1>'
-            f'<p class="lead">The {min(150, n90):,} largest Australian Government contracts that reach their '
-            f'end date in the next 90 days — {n90:,} contracts, {money(v90)} of work about to come back to market. '
-            f'A free PDF, no cost, instant download.</p>'
-            f'<p><a class="cta free" href="https://teeterbot.gumroad.com/l/retender-calendar">'
-            f'<strong>Download the free Re-tender Calendar (PDF)</strong> &mdash; A$0, we email you the file &rarr;</a></p>'
-            f'<div class="panel"><h2>What is in it</h2><ul class="list">'
-            f'<li>Why a contract end date is a better lead than a tender advertisement</li>'
-            f'<li>Where the money is: the biggest categories ending in the next 90 days</li>'
-            f'<li>The 150 largest contracts ending soon — end date, agency, scope, value, incumbent supplier</li>'
-            f'<li>What to do with a contract that ends soon: check the scope, the incumbent, the buying route</li>'
-            f'</ul></div>'
-            f'<p>Want the whole list without a download? Every contract expiring in the next 12 months is on '
-            f'the site, free: <a href="expiring.html">contracts expiring soon</a>, by month, category and agency. '
-            f'New to this? Read <a href="guides/contracts-expiring-soon.html">how to work backwards from an end date</a>.</p>'
-            f'<p class="meta">Built from AusTender contract notices (Department of Finance, CC-BY 3.0 AU). '
-            f'Your email is used to send the file and nothing else — unsubscribe any time.</p>')
-    write(OUT / "calendar.html", f"Free Re-tender Calendar — Australian Government contracts ending in the next 90 days — {SITE}",
-          f"Free PDF: the largest Australian Government contracts reaching their end date in the next 90 days, "
-          f"with agency, scope, value and incumbent supplier.", body, "", f"{BASE_URL}/calendar.html")
-
-    # ---- search.js (client-side filter of the visible page)
+        # ---- search.js (client-side filter of the visible page)
     (OUT / "search.js").write_text("""
 const q=document.getElementById('q'),list=document.getElementById('list');
 if(q&&list){const items=[...list.querySelectorAll('li')];
